@@ -1,0 +1,18 @@
+# Template: inside a volcano. Prompts only; fill them in, then `gvids film plan` before any spend.
+version: 1
+title: 火山肚子里有什么？
+canvas: {orientation: portrait, resolution: 1080p}
+key_image:
+  prompt: >-
+    Vertical 9:16 full-frame side-on cross-section of a volcano, the camera square to one flat cut face that
+    fills the frame. Top: the cone and a thin plume against the sky. Below: rock layers, a vent running down
+    to a glowing magma chamber. Semi-realistic textured 3D, bright colours, crisp cut edges. No text, no people.
+segments:
+  - {seconds: 10, prompt: "One continuous camera move, no cuts, square to the cut face like image 1: hold on the cone, then slide down the vent ..."}
+  - {seconds: 10, prompt: "Continue the exact same camera move, no cut, same cutaway look: keep descending ..."}
+hold_end_s: 1
+narration:
+  lines:
+    - 第一句。
+    - 第二句。
+music: {prompt: "Curious documentary explainer music, low rumbling build, instrumental, no vocals."}

@@ -1,0 +1,54 @@
+name: ci
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+jobs:
+  test:
+    # a label added or removed changes nothing the tests see
+    if: github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled')
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: brew install ffmpeg
+      - run: python -m pip install -e '.[dev]'
+      - name: offline tests (no Google account anywhere in CI)
+        run: python -m pytest -m "not live" -q
+      - name: public tree guard
+        run: python scripts/check_public_tree.py --files-from public-files.txt
+      - name: build and scan the wheel
+        run: |
+          python -m pip install build
+          python -m build
+          mkdir -p /tmp/wheel && cd /tmp/wheel && unzip -q "$GITHUB_WORKSPACE"/dist/*.whl
+          python "$GITHUB_WORKSPACE"/scripts/check_public_tree.py --root /tmp/wheel
+  secrets:
+    if: github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  repair-zone:
+    # a PR labelled `repair` may only touch gvids/data/**, gvids/wire.py, gvids/locales.py and tests/**
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'repair')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # the base branch's copy of the check judges the PR, so a PR cannot loosen the check it is judged by
+      - run: |
+          git show "origin/${{ github.base_ref }}:scripts/check_repair_zone.py" > "$RUNNER_TEMP/check_repair_zone.py"
+          python3 "$RUNNER_TEMP/check_repair_zone.py" "origin/${{ github.base_ref }}" HEAD

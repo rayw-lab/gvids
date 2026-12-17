@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+*.part
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+.DS_Store
+# never commit a signed-in profile, a ledger or outputs
+profile_*/
+*.db
+*.db-*
+out/

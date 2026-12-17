@@ -1,0 +1,12 @@
+{
+ "_note": "What each kind of generation is called on the wire and which monthly quota bucket it draws on. quota_tag is the tag quotaSummary takes to report that bucket. Part of the repair zone: if Vids renumbers a feature, fix it here.",
+ "omni_t2v":    {"feature_id": 374, "quota_tag": 1189, "bucket_id": 36, "bucket_key": "video_seconds", "unit": "seconds", "cost_rule": "per_new_second"},
+ "omni_i2v":    {"feature_id": 376, "quota_tag": 1189, "bucket_id": 36, "bucket_key": "video_seconds", "unit": "seconds", "cost_rule": "per_new_second"},
+ "omni_edit":   {"feature_id": 377, "quota_tag": 1189, "bucket_id": 36, "bucket_key": "video_seconds", "unit": "seconds", "cost_rule": "per_new_second"},
+ "omni_extend": {"feature_id": 378, "quota_tag": 1189, "bucket_id": 36, "bucket_key": "video_seconds", "unit": "seconds", "cost_rule": "per_new_second"},
+ "image":       {"feature_id": 205, "quota_tag": 1188, "bucket_id": 39, "bucket_key": "images", "unit": "items", "cost_rule": "per_item"},
+ "music_clip":  {"feature_id": 233, "quota_tag": 1251, "bucket_id": 19, "bucket_key": "music_clips", "unit": "items", "cost_rule": "per_item"},
+ "music_song":  {"feature_id": 242, "quota_tag": 1251, "bucket_id": 20, "bucket_key": "music_songs", "unit": "items", "cost_rule": "per_item"},
+ "avatar":      {"feature_id": 124, "quota_tag": 1187, "bucket_id": 3, "bucket_key": "avatar_videos", "unit": "items", "cost_rule": "per_item"},
+ "narration":   {"feature_id": 254, "quota_tag": null, "bucket_id": null, "bucket_key": null, "unit": "items", "cost_rule": "free_on_paid"}
+}

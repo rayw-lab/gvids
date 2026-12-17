@@ -1,0 +1,24 @@
+# Files that go into the public repository (globs, one per line). scripts/assemble_public.py copies
+# exactly these into an empty folder; check_public_tree.py --files-from scans exactly these.
+LICENSE
+THIRD_PARTY_NOTICES.md
+README.md
+README.zh-CN.md
+AGENTS.md
+CLAUDE.md
+CONTRIBUTING.md
+pyproject.toml
+public-files.txt
+.gitignore
+.github/workflows/*.yml
+.github/CODEOWNERS
+gvids/*.py
+gvids/**/*.py
+gvids/data/**
+scripts/*.py
+scripts/public-allowlist.txt
+tests/*.py
+tests/fixtures/*.py
+skills/**
+docs/**
+examples/**

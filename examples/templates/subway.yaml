@@ -1,0 +1,18 @@
+# Template: what is under a city street (a metro station). Prompts only; `gvids film plan` before any spend.
+version: 1
+title: 马路下面有几层？
+canvas: {orientation: portrait, resolution: 1080p}
+key_image:
+  prompt: >-
+    Vertical 9:16 full-frame side-on cross-section of a city street, the camera square to one flat cut face.
+    Top: road, cars, pavement. Below: pipes and cables, a metro concourse, platforms and a train tunnel.
+    Semi-realistic textured 3D, bright colours, crisp cut edges. No text, no logos, no people's faces.
+segments:
+  - {seconds: 10, prompt: "One continuous camera move, no cuts, square to the cut face like image 1: start on the street, then slide down past the pipes ..."}
+  - {seconds: 10, prompt: "Continue the exact same camera move, no cut: down through the concourse to the platform ..."}
+hold_end_s: 1
+narration:
+  lines:
+    - 第一句。
+    - 第二句。
+music: {prompt: "Light urban explainer music, soft pulse, instrumental, no vocals."}

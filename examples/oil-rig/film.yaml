@@ -1,0 +1,50 @@
+# Oil rig: what is under a drilling platform? A 31 s vertical explainer in three extend segments.
+# Run:  gvids film plan film.yaml  ->  gvids film make film.yaml --yes  ->  gvids film sheet film.yaml
+#       fill narration.at from sheet/narration.json (and move labels if the picture asks) -> gvids film compose film.yaml
+version: 1
+title: 钻井平台下面藏着什么？
+canvas: {orientation: portrait, resolution: 1080p}
+key_image:
+  prompt: >-
+    Vertical 9:16 full-frame side-on cross-section view. The camera looks straight at one flat vertical cut face that fills the whole frame from edge to edge: no floating block, no visible block corners or sides, no isometric angle, no empty background around it. Top third: a chunky red-and-yellow offshore oil drilling platform with a tall white steel derrick, a round green helideck and a crane, standing on legs above a perfectly straight horizontal waterline, sunny blue sky with soft white clouds behind it. Below the waterline the sea is shown as a flat cut face of clear turquoise water spanning the full width of the frame: the platform's white steel lattice jacket legs crusted with barnacles and a bundle of vertical grey steel conductor pipes run straight down and out of the bottom edge of the frame, a few small yellow fish. Semi-realistic textured 3D, bright saturated colors, soft daylight shadows, crisp clean edges, educational cutaway explainer animation look. No text, no letters, no logos, no people.
+segments:
+  - seconds: 10
+    prompt: >-
+      Vertical 9:16, one continuous camera move, no cuts. Side-on cutaway cross-section diorama exactly like image 1: the camera always faces the flat vertical cut face straight on, as if looking into an ant farm; semi-realistic textured 3D, bright saturated colors, crisp hard edges on every cut face. First 2 seconds: hold on the red-and-yellow drilling platform above the straight waterline, waves gently moving, seagulls. Then the camera slides smoothly straight down the cut face, keeping it square to the lens: through the turquoise water block past the white steel lattice jacket legs with barnacles and small yellow fish, then pushes in slowly on the bundle of vertical grey steel conductor pipes running down toward the seabed. The waterline and platform leave the top edge of frame as the camera descends. Sounds: waves and gulls, then muffled underwater ambience and bubbles. No text, no labels, no people.
+  - seconds: 10
+    prompt: >-
+      Continue the exact same continuous camera move, no cut, same side-on cutaway cross-section look with the camera square to the flat cut face. The camera keeps sliding straight down below the seabed. The ground is a grainy sandy-brown soil wall cut flat like the face of a diorama, with stacked colorful rock strata. Set into the soil wall just below the seabed, in its own hard-edged rectangular recess, a thick steel export pipeline lies horizontally in a trench, with a cutaway window showing dark oil flowing through it; the camera pushes in on it briefly. Then the camera keeps descending along the vertical pipes, which continue down as nested steel casing pipes, one inside another, each cemented into the rock, running straight down through the layers. Sounds: deep low rumble, a low mechanical hum. No text, no labels, no people.
+  - seconds: 10
+    prompt: >-
+      Continue the exact same continuous camera move, no cut, same side-on cutaway cross-section look with the camera square to the flat cut face. The camera keeps following the vertical steel well pipe down through the colorful rock strata to the bottom of the well, where a spinning tri-cone drill bit grinds into hard grey rock, rock chips flying. Just below, under a thick smooth grey cap rock layer, the camera reaches a dark porous sandstone layer cut flat in cross-section; shiny black oil droplets seep out of the pores and flow toward the well. Final 4 seconds: the camera pulls back smoothly and fast, straight back from the cut face, to reveal the whole vertical cross-section at once like a dollhouse diorama: the red-and-yellow drilling platform above the straight waterline at the very top, the turquoise water with the white barnacle-covered jacket legs and the bundle of pipes, the sandy-brown seabed, the layered rock strata with the well pipe running down, and the oil reservoir at the bottom with the drill bit reaching into it. Sounds: drilling grind, then a rising whoosh. No text, no labels, no people.
+hold_end_s: 1
+narration:
+  voice: Achernar
+  mode: joined
+  # start times (s) as set for the sample film from its sheet; a new run makes a new picture:
+  # check sheet/narration.json and sheet/seconds.jpg and move them (and the labels) to fit
+  at: [0.3, 3.16, 6.9, 10.9, 14.5, 19.4, 23.4, 27.5]
+  lines:
+    - 别只看海面这一截，往下走。
+    - 钢腿扎进海床，撑起整座平台。
+    - 这束管子隔开海水，钻杆从里面下去。
+    - 穿过泥沙，再往下是一层层岩石。
+    - 怕井壁塌，大管套小管，一层层撑住。
+    - 最底下，钻头高速旋转，把岩石啃碎。
+    - 盖层下面全是细孔，油一打通就往井里渗。
+    - 海床下钻几千米，才碰得到这层油。
+music:
+  kind: clip
+  fit: stretch
+  prompt: >-
+    Upbeat curious documentary explainer music, light plucky synths, marimba and soft percussion, a playful sense of discovery while descending deeper and deeper, gentle build to a satisfying reveal at the end, instrumental, no vocals.
+text:
+  font: null   # null: PingFang on macOS; or a .ttf/.otf/.ttc path, or GVIDS_FONT
+  title: {lines: [钻井平台下面, 藏着什么？], highlight_line: 2, start: 0, end: 2.6}
+  labels:
+    - {text: 导管架, start: 3.6, end: 5.8}
+    - {text: 隔水导管, start: 7.4, end: 9.6, cx: 820, cy: 1000}
+    - {text: 套管, start: 15.8, end: 18.2, cx: 830, cy: 900}
+    - {text: 钻头, start: 22.8, end: 24.6, cx: 300, cy: 1050}
+    - {text: 储油层, start: 24.8, end: 26.4, cx: 800, cy: 1300}
+mix: {video_audio_lufs: -30, music_lufs: -26, voice_lufs: -16, master_lufs: -15}

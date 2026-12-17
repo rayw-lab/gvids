@@ -1,0 +1,116 @@
+{
+ "_note": "Accessible names of the Vids editor controls gvids uses, by action id. Part of the repair zone: when Vids renames a control, fix the name here (role is the ARIA role gvids looks for).",
+ "editor.ai_clip": {
+  "role": "button",
+  "exact": "生成 AI 视频片段"
+ },
+ "editor.saved": {
+  "role": "button",
+  "pattern": "已保存到云端硬盘",
+  "flags": "i"
+ },
+ "editor.zoom": {
+  "role": "textbox",
+  "exact": "缩放比例"
+ },
+ "editor.video_size": {
+  "role": "combobox",
+  "exact": "视频尺寸"
+ },
+ "menu.file": {
+  "role": "menuitem",
+  "exact": "文件"
+ },
+ "menu.insert": {
+  "role": "menuitem",
+  "exact": "插入"
+ },
+ "menu.download": {
+  "role": "menuitem",
+  "prefix": "下载"
+ },
+ "menu.mp4": {
+  "role": "menuitem",
+  "pattern": "MP4"
+ },
+ "insert.upload": {
+  "role": "menuitem",
+  "prefix": "上传"
+ },
+ "insert.new_scene": {
+  "role": "menuitem",
+  "prefix": "新场景"
+ },
+ "dialog.start": {
+  "role": "dialog",
+  "exact": "开始"
+ },
+ "dialog.close": {
+  "role": "button",
+  "exact": "关闭"
+ },
+ "dialog.agree": {
+  "role": "button",
+  "exact": "同意"
+ },
+ "dialog.image_terms": {
+  "role": "dialog",
+  "pattern": "Workspace.*图片|图片.*Workspace",
+  "flags": "s"
+ },
+ "start.blank": {
+  "role": "button",
+  "prefix": "空白视频"
+ },
+ "start.landscape": {
+  "role": "button",
+  "exact": "创建横屏视频"
+ },
+ "start.portrait": {
+  "role": "button",
+  "exact": "创建竖屏视频"
+ },
+ "start.square": {
+  "role": "button",
+  "exact": "创建方形视频"
+ },
+ "size.landscape": {
+  "role": "menuitemradio",
+  "exact": "横向 16:9"
+ },
+ "size.portrait": {
+  "role": "menuitemradio",
+  "exact": "纵向 (9:16)"
+ },
+ "size.square": {
+  "role": "menuitemradio",
+  "exact": "正方形 1:1"
+ },
+ "panel.expand": {
+  "role": "button",
+  "exact": "展开"
+ },
+ "panel.ingredients": {
+  "role": "button",
+  "exact": "添加虚拟形象或素材"
+ },
+ "panel.upload": {
+  "role": "button",
+  "exact": "上传"
+ },
+ "panel.generate": {
+  "role": "button",
+  "exact": "生成"
+ },
+ "panel.prompt": {
+  "role": "textbox",
+  "prefix": [
+   "指定您想如何使用",
+   "描述您的视频"
+  ]
+ },
+ "panel.remove_image": {
+  "role": "button",
+  "exact": "移除图片 {i}"
+ }
+}

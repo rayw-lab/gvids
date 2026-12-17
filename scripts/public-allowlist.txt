@@ -1,0 +1,3 @@
+# sha256 of long tokens that may appear in the public tree, one per line, each with its reason.
+# Add a line only for a value that is public by nature (for example a key Google's own web page
+# sends to every visitor), never for anything tied to one account.

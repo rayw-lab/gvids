@@ -1,0 +1,119 @@
+{
+ "_note": "Accessible names of the Vids editor controls gvids uses, by action id. Part of the repair zone: when Vids renames a control, fix the name here (role is the ARIA role gvids looks for).",
+ "editor.ai_clip": {
+  "role": "button",
+  "exact": "Generate an AI video clip"
+ },
+ "editor.saved": {
+  "role": "button",
+  "pattern": "Saved to Drive",
+  "flags": "i"
+ },
+ "editor.zoom": {
+  "role": "textbox",
+  "exact": "Zoom"
+ },
+ "editor.video_size": {
+  "role": "combobox",
+  "exact": "Video size"
+ },
+ "menu.file": {
+  "role": "menuitem",
+  "exact": "File"
+ },
+ "menu.insert": {
+  "role": "menuitem",
+  "exact": "Insert"
+ },
+ "menu.download": {
+  "role": "menuitem",
+  "prefix": "Download"
+ },
+ "menu.mp4": {
+  "role": "menuitem",
+  "pattern": "MP4"
+ },
+ "insert.upload": {
+  "role": "menuitem",
+  "prefix": "Upload"
+ },
+ "insert.new_scene": {
+  "role": "menuitem",
+  "prefix": "New scene"
+ },
+ "dialog.start": {
+  "role": "dialog",
+  "exact": "Getting started"
+ },
+ "dialog.close": {
+  "role": "button",
+  "exact": "Close"
+ },
+ "dialog.agree": {
+  "role": "button",
+  "exact": "Agree"
+ },
+ "dialog.image_terms": {
+  "role": "dialog",
+  "pattern": "Workspace.*[Ii]mage|[Ii]mage.*Workspace",
+  "flags": "s"
+ },
+ "start.blank": {
+  "role": "button",
+  "prefix": "Blank vid",
+  "note": "the English editor names it \"Blank vid\" (sic)"
+ },
+ "start.landscape": {
+  "role": "button",
+  "exact": "Create a landscape video"
+ },
+ "start.portrait": {
+  "role": "button",
+  "exact": "Create a portrait video"
+ },
+ "start.square": {
+  "role": "button",
+  "exact": "Create a square video"
+ },
+ "size.landscape": {
+  "role": "menuitemradio",
+  "exact": "Landscape 16:9"
+ },
+ "size.portrait": {
+  "role": "menuitemradio",
+  "exact": "Portrait 9:16"
+ },
+ "size.square": {
+  "role": "menuitemradio",
+  "exact": "Square 1:1"
+ },
+ "panel.expand": {
+  "role": "button",
+  "exact": "Expand"
+ },
+ "panel.ingredients": {
+  "role": "button",
+  "exact": "Add avatar or ingredients"
+ },
+ "panel.upload": {
+  "role": "button",
+  "exact": "Upload"
+ },
+ "panel.generate": {
+  "role": "button",
+  "exact": "Generate"
+ },
+ "panel.prompt": {
+  "role": "textbox",
+  "prefix": [
+   "Specify",
+   "Describe",
+   "Tell"
+  ]
+ },
+ "panel.remove_image": {
+  "role": "button",
+  "pattern": "^Remove [Ii]mage {i}$",
+  "note": "{i} is the image's number, 1..3"
+ }
+}
