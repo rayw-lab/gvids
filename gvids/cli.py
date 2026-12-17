@@ -224,10 +224,14 @@ def _remember_account(d: Path) -> None:
 LOGIN_ARGS = ["--no-first-run", "--no-default-browser-check", "--window-size=1500,1000", "--window-position=0,0",
               "--password-store=basic", "--use-mock-keychain", "--disable-features=CloudSyncedFolderChecker"]
 LOGIN_URL = "https://accounts.google.com/ServiceLogin?continue=https://docs.google.com/videos/u/0/"
-SIGNED_IN_NOTE = ("Signed in. If Vids shows its terms or a welcome box, click Agree, then close this Chrome window "
-                  "(or press Enter here).\n已登录。如果看到 Vids 条款或欢迎框，请点同意，然后关掉这个窗口（或在这里按回车）。")
+CLOSE_AFTER_S = 60
+SIGNED_IN_NOTE = ("Signed in. The Chrome window closes by itself in {s} s and gvids carries on. If Vids shows its "
+                  "terms or a welcome box, click Agree before then; to go on now, close the window or press Enter "
+                  "here.\n已登录。Chrome 窗口 {s} 秒后自动关闭，gvids 接着往下走。如果看到 Vids 条款或欢迎框，请在"
+                  "这之前点同意；想马上继续，关掉窗口或在这里按回车。")
 # The same step, said where the person is looking: they are in the browser, not the terminal.
-SIGNED_IN_BANNER = "Signed in: close this Chrome window to continue. 已登录：关掉这个 Chrome 窗口就继续。"
+SIGNED_IN_BANNER = ("Signed in. This window closes in {s} s; click Agree on any Vids terms first. "
+                    "已登录，窗口 {s} 秒后自动关闭；有 Vids 条款先点同意。")
 
 
 def _desktop_notify():
@@ -247,20 +251,23 @@ def _desktop_notify():
 
 
 async def login_window(proc, d: Path, timeout: float, *, signed_in=None, enter_pressed=None, notify=None,
-                       poll_s: float = 2.0) -> bool:
-    """Wait for the person to sign in, then for them to close the window (or press Enter). Only a timeout
-    closes the window for them. On sign-in it says so in the terminal and, through notify, on the desktop."""
+                       poll_s: float = 2.0, close_after: float = CLOSE_AFTER_S) -> bool:
+    """Wait for the person to sign in. Once they are, say so in the terminal and, through notify, on the
+    desktop, then close the window by itself after close_after seconds (time to click Agree on Vids terms),
+    or sooner if they close it or press Enter. Before sign-in only the timeout closes it."""
     signed_in = signed_in or _signed_in
-    t0, said = time.time(), False
-    while time.time() - t0 < timeout and proc.poll() is None:
-        if not said and signed_in(d):
-            click.echo(SIGNED_IN_NOTE, err=True)
+    t0, at = time.monotonic(), None
+    while time.monotonic() - t0 < timeout and proc.poll() is None:
+        if at is None and signed_in(d):
+            at = time.monotonic()
+            s = max(0, round(close_after))
+            click.echo(SIGNED_IN_NOTE.format(s=s), err=True)
             if notify is not None:
-                notify(SIGNED_IN_BANNER)
-            said = True
-        if said and enter_pressed is not None and enter_pressed():
+                notify(SIGNED_IN_BANNER.format(s=s))
+        if at is not None and (time.monotonic() - at >= close_after
+                               or (enter_pressed is not None and enter_pressed())):
             break
-        await asyncio.sleep(poll_s)
+        await asyncio.sleep(poll_s if at is None else min(poll_s, max(0.0, close_after - (time.monotonic() - at))))
     if proc.poll() is None:
         proc.terminate()
         try:
@@ -293,8 +300,10 @@ def _available(buckets: dict[str, int]) -> list[str]:
 @auth.command("login")
 @click.argument("profile", default="default")
 @click.option("--timeout", default=900, show_default=True, help="seconds to wait for you to sign in")
+@click.option("--close-after", default=CLOSE_AFTER_S, show_default=True, type=click.IntRange(0, 900),
+              help="once signed in, seconds before the window closes by itself (time to accept Vids terms)")
 @click.pass_obj
-def auth_login(obj, profile, timeout) -> None:
+def auth_login(obj, profile, timeout, close_after) -> None:
     """Open a plain Chrome window on PROFILE for you to sign in to Google, then check Vids answers."""
     from .profile_lease import ProfileLease
 
@@ -309,7 +318,8 @@ def auth_login(obj, profile, timeout) -> None:
             # what Playwright uses later, so the cookies stay readable.
             proc = subprocess.Popen([str(chrome), f"--user-data-dir={d}", *LOGIN_ARGS, LOGIN_URL],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            ok = await login_window(proc, d, timeout, enter_pressed=_enter_reader(), notify=_desktop_notify())
+            ok = await login_window(proc, d, timeout, enter_pressed=_enter_reader(), notify=_desktop_notify(),
+                                    close_after=close_after)
         finally:
             lease.release()
         if not ok:
@@ -328,7 +338,7 @@ def auth_login(obj, profile, timeout) -> None:
         buckets = {x.name: x.remaining for x in q}
         return {"ok": True, "profile": profile, "signed_in": True, "buckets": buckets,
                 "features": _available(buckets)}
-    run(go, obj["json"], limit_s=timeout + 600)
+    run(go, obj["json"], limit_s=timeout + close_after + 600)
 
 
 @main.command()

@@ -26,7 +26,7 @@ Needs a **Google AI Pro or Ultra** account, macOS, Google Chrome and ffmpeg. For
 repository and start from the sample: `gvids film plan examples/oil-rig/film.yaml` (it prices the run and
 spends nothing).
 
-A first run, from an empty venv and an empty data folder to hearing the first narration, took **3 min 51 s**; 3 min 23 s of it was signing in. That account had already accepted the Vids terms, so a brand-new account will see one more Agree box. Once you are signed in, a desktop notification says so; close the Chrome window (or press Enter in the terminal) and `gvids auth login` carries on. It waits for that on purpose, so a new account has time to click Agree. (The 3 min 51 s was timed before that notification was added.)
+A first run, from an empty venv and an empty data folder to hearing the first narration, took **3 min 51 s**; 3 min 23 s of it was signing in. That account had already accepted the Vids terms, so a brand-new account will see one more Agree box. Once you are signed in, a desktop notification says so and the Chrome window closes by itself 60 s later; that minute is for a new account to click Agree. To go on sooner, close the window or press Enter in the terminal; `--close-after` changes the wait. (The 3 min 51 s was timed in 0.1.0, which waited for you to close the window yourself.)
 
 ## What it does
 

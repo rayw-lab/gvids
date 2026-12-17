@@ -40,7 +40,7 @@ class FakeProc:
         self.killed = True
 
 
-def run_login(signed_in_after, user_closes_after, timeout=60, enter_pressed=None, notify=None):
+def run_login(signed_in_after, user_closes_after, timeout=60, enter_pressed=None, notify=None, close_after=60):
     proc = FakeProc(closes_after=user_closes_after)
     calls = {"n": 0}
 
@@ -49,13 +49,30 @@ def run_login(signed_in_after, user_closes_after, timeout=60, enter_pressed=None
         return calls["n"] > signed_in_after
 
     ok = asyncio.run(cli.login_window(proc, paths.home(), timeout, signed_in=signed_in,
-                                      enter_pressed=enter_pressed, notify=notify, poll_s=0))
+                                      enter_pressed=enter_pressed, notify=notify, poll_s=0,
+                                      close_after=close_after))
     return ok, proc
 
 
-def test_login_does_not_kill_window_after_signin():
+def test_login_lets_the_person_close_the_window_before_the_countdown():
     ok, proc = run_login(signed_in_after=1, user_closes_after=5)
     assert ok and proc.terminated is False and proc.polls > 5
+
+
+def test_login_closes_the_window_by_itself_after_signin():
+    # 12-17 stranger run: signed in, then sat waiting for a window nobody knew to close.
+    ok, proc = run_login(signed_in_after=1, user_closes_after=None, close_after=0.05)
+    assert ok and proc.terminated
+
+
+def test_login_close_after_zero_closes_right_after_signin():
+    ok, proc = run_login(signed_in_after=1, user_closes_after=None, close_after=0)
+    assert ok and proc.terminated and proc.polls <= 3
+
+
+def test_login_countdown_never_starts_before_signin():
+    ok, proc = run_login(signed_in_after=10 ** 9, user_closes_after=None, timeout=0.05, close_after=0)
+    assert not ok and proc.terminated  # only the sign-in timeout closed it
 
 
 def test_login_enter_ends_the_wait_after_signin():
@@ -66,7 +83,7 @@ def test_login_enter_ends_the_wait_after_signin():
 def test_login_notifies_once_on_signin_and_still_waits_for_the_person():
     said = []
     ok, proc = run_login(signed_in_after=1, user_closes_after=5, notify=said.append)
-    assert ok and said == [cli.SIGNED_IN_BANNER] and proc.terminated is False
+    assert ok and said == [cli.SIGNED_IN_BANNER.format(s=60)] and proc.terminated is False
 
 
 def test_login_does_not_notify_before_signin():

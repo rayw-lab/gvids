@@ -9,6 +9,8 @@ from __future__ import annotations
 import copy
 import json
 import random
+import secrets
+import string
 import re
 import time
 from dataclasses import dataclass
@@ -91,6 +93,15 @@ def _fill(x, values: dict):
 
 def goog_id() -> str:
     return f"goog_{random.randint(10**8, 2 * 10**9)}"
+
+
+_TOKEN_CHARS = string.ascii_letters + string.digits + "_-"
+
+
+def element_token() -> str:
+    """A fresh value for the image body's element-state slot (14 url-safe characters, the shape the editor
+    sends). Vids does not check it; a random one keeps any captured document's value out of requests."""
+    return "".join(secrets.choice(_TOKEN_CHARS) for _ in range(14))
 
 
 def omni_t2v_body(doc_id: str, prompt: str, seconds: int, orientation: str = "landscape",
@@ -220,7 +231,8 @@ IMAGE_STYLE = {"none": 0, "photo": 1, "background": 3, "vector": 8}
 
 def image_body(doc_id: str, prompt: str, aspect: str | None = None, style: str | None = None) -> list:
     t = load_template("image")
-    body = _fill(copy.deepcopy(t["body"]), {"DOC": doc_id, "GOOG": goog_id(), "PROMPT": prompt})
+    body = _fill(copy.deepcopy(t["body"]), {"DOC": doc_id, "GOOG": goog_id(), "PROMPT": prompt,
+                                           "ELEMENT_TOKEN": element_token()})
     if aspect or style:
         if aspect and aspect not in IMAGE_ASPECT:
             raise errors.usage(f"aspect must be one of {', '.join(IMAGE_ASPECT)}")

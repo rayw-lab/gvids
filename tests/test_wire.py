@@ -141,3 +141,22 @@ def test_template_missing_is_exit_60():
     with pytest.raises(errors.GvidsError) as e:
         wire.load_template("nope")
     assert e.value.exit_code == 60
+
+
+def _flat(x):
+    if isinstance(x, list):
+        for i in x:
+            yield from _flat(i)
+    else:
+        yield x
+
+
+def test_image_body_sends_a_fresh_element_token_not_a_captured_one():
+    # 0.1.0 shipped the capture doc's 14-character element state ("t") as if it were an editor constant.
+    import re
+    a, b = wire.image_body("DOC", "a cat"), wire.image_body("DOC", "a cat")
+    ta = [x for x in _flat(a) if isinstance(x, str) and not x.startswith("goog_") and re.fullmatch(r"[A-Za-z0-9_-]{14}", x)]
+    tb = [x for x in _flat(b) if isinstance(x, str) and not x.startswith("goog_") and re.fullmatch(r"[A-Za-z0-9_-]{14}", x)]
+    assert len(ta) == len(tb) == 1 and ta != tb
+    assert "2grxVb8" not in json.dumps(a)
+    assert "{{" not in json.dumps(a)
