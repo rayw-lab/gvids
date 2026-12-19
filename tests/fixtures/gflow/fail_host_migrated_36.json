@@ -1,0 +1,28 @@
+{
+ "status": "fail",
+ "error": {
+  "type": "https://gflow-cli.dev/errors/flow-host-migrated",
+  "title": "Flow served the migrated flow.google.com frontend",
+  "detail": "Flow served flow.google.com, where gflow drives t2i and i2i from local files; an uncaptioned image reference (not sent over direct HTTP) is not ported yet (#639)",
+  "remediation_hint": "Google has moved this account's Flow from labs.google to flow.google.com. gflow drives that frontend for text-to-video, image-to-video from local start/end frames or catalogued image UUIDs in the same --project, reference-to-video from local --ref files, text-to-image, and image-to-image from local files, a catalogued image in the same --project, or, over direct HTTP only, image UUIDs from another project (nano2: up to 4, captioned, 9:16 and count 1 if several; nano2-lite/nano-pro/nano3: one, 9:16, count 1; no character, @mention, thinking level, agentic mode or proxy) (no cross-project or uncaptioned UUID/@Name video frame; characters go by @Name on images and id+name on r2v; --project required; GFLOW_CLI_FLOW_HOST=auto or flow.google.com). You see this error because GFLOW_CLI_FLOW_HOST=labs.google switched the migrated composer off, or this request form is not ported yet. This is per-account on every load, so retrying will not land the old frontend. The REST surface (gflow project list, gflow data ...) still works. Follow https://github.com/ffroliva/gflow-cli/issues/639 for the feature matrix.",
+  "incident": {
+   "id": "a9815e28-e6e8-4466-ac54-aacf1f156b7f-fda4d6f4d0",
+   "capture_status": "complete",
+   "path": "<path>",
+   "artifacts": [
+    "browser.json",
+    "network.json",
+    "report.md",
+    "sensitive/screenshot.png",
+    "ui.json"
+   ]
+  },
+  "charged": "no",
+  "next_action": "none",
+  "docs": "gflow docs capabilities",
+  "class": "FlowHostMigratedError",
+  "exit_code": 36,
+  "exit_code_legacy": 36,
+  "retryable": false
+ }
+}

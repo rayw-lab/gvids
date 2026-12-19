@@ -26,6 +26,7 @@ DEFAULT_NEXT = {
     16: "keep gvids.db (it records what was charged); run `gvids doctor` and open an issue",
     23: "Vids changed its request or page; see CONTRIBUTING.md (repair zone)",
     37: "`gvids quota` shows when the bucket resets",
+    43: "`gvids cooling` shows the hold and why; the tool that set it is the one that lifts it",
     60: "reinstall gvids; a request template is missing",
     61: "never resend blindly: check `gvids quota` and `gvids jobs list`, then `gvids jobs fetch <id>` or "
         "`gvids jobs resolve <id> --void`",
@@ -108,7 +109,7 @@ def pending(aid: str, status: str) -> GvidsError:
     return GvidsError("input.pending", f"an earlier submit of this exact input is still {status} (attempt {aid})",
                       exit_code=61, charged="unknown", detail={"attempt": aid, "status": status},
                       next_action=f"settle it first: `gvids jobs fetch {aid}` if it has a URL, else check `gvids quota` "
-                                  f"and `gvids jobs resolve {aid} --void` (--force does not skip this)")
+                                  f"and `gvids jobs resolve {aid} --void`, adding `--abandon-paid` if it asks (--force does not skip this)")
 
 
 def cooling(profile: str, until: float) -> GvidsError:
@@ -116,6 +117,12 @@ def cooling(profile: str, until: float) -> GvidsError:
     return GvidsError("profile.cooling", f"profile {profile} is cooling down until {at} after Google refused a request",
                       exit_code=10, next_action=f"wait until {at}, or after looking into it, `gvids cooling --clear`",
                       detail={"profile": profile, "until": until})
+
+
+def machine_held(why: str | None) -> GvidsError:
+    """A machine-wide hold (none is ever set by the published gvids; a maintainer's extension may set one)."""
+    return GvidsError("machine.held", f"generations and polls on this machine are held: {why or 'no reason recorded'}",
+                      exit_code=43, detail={"why": why})
 
 
 def internal(e: BaseException) -> GvidsError:
@@ -126,7 +133,8 @@ def internal(e: BaseException) -> GvidsError:
 
 def quota_exhausted(profile: str, bucket: str, remaining: int, need: int) -> GvidsError:
     return GvidsError("quota.exhausted", f"profile {profile} has {remaining} left in {bucket}, needs {need}",
-                      exit_code=37, next_action="wait for the monthly reset (`gvids quota` shows when)")
+                      exit_code=37, next_action="wait for the monthly reset (`gvids quota` shows when)",
+                      detail={"bucket": bucket, "remaining": remaining, "need": need})
 
 
 def unknown_outcome(where: str, why: str) -> GvidsError:

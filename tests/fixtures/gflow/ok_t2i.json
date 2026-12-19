@@ -1,0 +1,24 @@
+{
+ "status": "ok",
+ "command": "image t2i",
+ "project_id": "b5a593cf-e73b-4b12-8e80-cee03d9dc7ee",
+ "model": "BELUGA_THINKING_MED",
+ "count": 1,
+ "images": [
+  {
+   "media_name": "f2afb98d-168b-4c38-88d8-c29135acdfca",
+   "prompt": "A red and yellow offshore oil drilling platform cross-section, vertical, clean 3D explainer look, no text",
+   "model_name_type": null,
+   "aspect_ratio": "IMAGE_ASPECT_RATIO_PORTRAIT",
+   "dimensions": {
+    "width": 1530,
+    "height": 2720
+   },
+   "is_signed_url": false,
+   "local_path": "f2afb98d-168b-4c38-88d8-c29135acdfca_1.png"
+  }
+ ],
+ "route": "ui",
+ "visibility": "headed",
+ "retried": false
+}

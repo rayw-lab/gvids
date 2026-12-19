@@ -1,0 +1,73 @@
+{
+ "result_count": 240,
+ "page_count": 48,
+ "page_size": 5,
+ "page": 1,
+ "results": [
+  {
+   "id": "eab8a6e2-0ac8-4615-9e0d-ebde30523783",
+   "title": "Deep Whoosh #1",
+   "creator": "Kinoton",
+   "license": "cc0",
+   "license_version": "1.0",
+   "attribution": "\"Deep Whoosh #1\" by Kinoton is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+   "url": "https://cdn.freesound.org/previews/351/351256_2247456-hq.mp3",
+   "filetype": "mp3",
+   "duration": 3155,
+   "foreign_landing_url": "https://freesound.org/people/Kinoton/sounds/351256",
+   "provider": "freesound"
+  },
+  {
+   "id": "f1dc6045-7965-41de-87f8-4731d2583fd2",
+   "title": "Swosh swoosh whoosh air sound, free, high quality",
+   "creator": "qubodup",
+   "license": "cc0",
+   "license_version": "1.0",
+   "attribution": "\"Swosh swoosh whoosh air sound, free, high quality\" by qubodup is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+   "url": "https://cdn.freesound.org/previews/60/60026_71257-hq.mp3",
+   "filetype": "mp3",
+   "duration": 490,
+   "foreign_landing_url": "https://freesound.org/people/qubodup/sounds/60026",
+   "provider": "freesound"
+  },
+  {
+   "id": "b7ae7822-8ec5-4a82-b6f8-d539b51caa61",
+   "title": "Swipe Whoosh",
+   "creator": "qubodup",
+   "license": "cc0",
+   "license_version": "1.0",
+   "attribution": "\"Swipe Whoosh\" by qubodup is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+   "url": "https://cdn.freesound.org/previews/60/60007_71257-hq.mp3",
+   "filetype": "mp3",
+   "duration": 447,
+   "foreign_landing_url": "https://freesound.org/people/qubodup/sounds/60007",
+   "provider": "freesound"
+  },
+  {
+   "id": "f340c2c6-4b41-4acd-a593-b5bbdb2c2b8b",
+   "title": "whoosh motron very low.wav",
+   "creator": "melissapons",
+   "license": "by",
+   "license_version": "4.0",
+   "attribution": "\"whoosh motron very low.wav\" by melissapons is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+   "url": "https://cdn.freesound.org/previews/171/171588_2034796-hq.mp3",
+   "filetype": "mp3",
+   "duration": 10500,
+   "foreign_landing_url": "https://freesound.org/people/melissapons/sounds/171588",
+   "provider": "freesound"
+  },
+  {
+   "id": "edf585a5-7c4f-48ac-9587-49d492c86de8",
+   "title": "Melee Combat Whoosh",
+   "creator": "EminYILDIRIM",
+   "license": "by",
+   "license_version": "4.0",
+   "attribution": "\"Melee Combat Whoosh\" by EminYILDIRIM is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+   "url": "https://cdn.freesound.org/previews/539/539172_10912485-hq.mp3",
+   "filetype": "mp3",
+   "duration": 800,
+   "foreign_landing_url": "https://freesound.org/people/EminYILDIRIM/sounds/539172",
+   "provider": "freesound"
+  }
+ ]
+}

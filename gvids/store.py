@@ -133,8 +133,11 @@ class Store:
         hold=True records something that already happened (a setup step may have sent): a cooldown must not
         stop that row from being written, or the input would lose its hold."""
         aid = uuid.uuid4().hex[:12]
-        now = time.time()
         with self.tx() as c:
+            now = time.time()  # read once the write lock is ours: a hold that ran out while we waited is over
+            m = c.execute("SELECT why FROM holds WHERE name='machine' AND until>?", (now,)).fetchone()
+            if not hold and m:  # checked first, as gate() and admitted() do: the machine stop outranks a cooldown
+                raise errors.machine_held(m[0])
             f = c.execute("SELECT cooldown_until FROM admission WHERE profile=?", (profile,)).fetchone()
             if not hold and f and (f[0] or 0) > now:
                 raise errors.cooling(profile, f[0])
@@ -152,6 +155,14 @@ class Store:
         cols = ["status=?", "finished_at=?"] + [f"{k}=?" for k in fields]
         with self.tx() as c:
             c.execute(f"UPDATE attempts SET {', '.join(cols)} WHERE id=?", (status, time.time(), *fields.values(), aid))
+
+    def move(self, aid: str, was: tuple[str, ...], status: str, **fields) -> bool:
+        """Like finish, only from one of the states WAS (read before): False when it moved on meanwhile."""
+        cols = ["status=?", "finished_at=?"] + [f"{k}=?" for k in fields]
+        with self.tx() as c:
+            return c.execute(f"UPDATE attempts SET {', '.join(cols)} WHERE id=? AND status IN "
+                             f"({', '.join('?' * len(was))})",
+                             (status, time.time(), *fields.values(), aid, *was)).rowcount == 1
 
     def attempt(self, aid: str) -> dict | None:
         """By id, or by an unambiguous prefix of it (at least 4 characters, no wildcards)."""
@@ -185,12 +196,13 @@ class Store:
         return dict(r) if r else None
 
     def unsettled(self, profile: str | None = None) -> list[dict]:
-        q = f"SELECT * FROM attempts WHERE status IN ({PENDING_SQL})" + (" AND profile=?" if profile else "")
+        q = f"SELECT * FROM attempts WHERE status IN ({PENDING_SQL})" + (
+            " AND profile=? AND kind!='flow_image'" if profile else "")  # a profile's Vids work only
         return [dict(r) for r in self.conn.execute(q + " ORDER BY created_at", (profile,) if profile else ())]
 
     def submits_since(self, profile: str, since: float) -> int:
-        return self.conn.execute("SELECT COUNT(*) FROM attempts WHERE profile=? AND created_at>?",
-                                 (profile, since)).fetchone()[0]
+        return self.conn.execute("SELECT COUNT(*) FROM attempts WHERE profile=? AND created_at>? "
+                                 "AND kind!='flow_image'", (profile, since)).fetchone()[0]  # Flow is not Vids
 
     def done_for_key(self, input_key: str) -> dict | None:
         r = self.conn.execute("SELECT * FROM attempts WHERE input_key=? AND status='ok' ORDER BY created_at DESC LIMIT 1",

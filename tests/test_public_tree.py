@@ -89,3 +89,101 @@ def test_excerpt_is_masked(tmp_path):
 
 def test_dev_tree_is_clean():
     assert scan(listed_files(), load_allow()) == []
+
+
+def test_public_list_never_takes_the_local_package():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    assert not [f for f in listed_files(root / "public-files.txt") if "gvids/" + "local/" in f.as_posix() or "tests/" + "local/" in f.as_posix()]
+
+
+def test_list_expansion_stays_in_one_folder(tmp_path):
+    for rel in ("pkg/a.py", "pkg/sub/b.py", "data/x/y.json", "data/top.json", "pkg/__pycache__/a.pyc"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("x")
+    (tmp_path / "list.txt").write_text("pkg/*.py\ndata/**/*  # a comment\n")
+    got = sorted(f.relative_to(tmp_path).as_posix() for f in listed_files(tmp_path / "list.txt", tmp_path))
+    assert got == ["data/top.json", "data/x/y.json", "pkg/a.py"]
+
+
+def test_assembled_tree_has_no_maintainer_folder(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    dest = tmp_path / "pub"
+    r = subprocess.run([sys.executable, str(root / "scripts" / "assemble_public.py"), str(dest)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    got = {f.relative_to(dest).as_posix() for f in dest.rglob("*") if f.is_file()}
+    assert "gvids/cli.py" in got and "gvids/data/features.json" in got and any(g.startswith("docs/") for g in got)
+    assert not [g for g in got if g.startswith("gvids/" + "local/") or g.startswith("tests/" + "local/")]
+    assert got == {f.relative_to(root).as_posix() for f in listed_files(root / "public-files.txt", root)}
+
+
+def test_dist_check_rejects_kept_out_and_broken(tmp_path):
+    import tarfile
+    import zipfile
+    from check_dist import main
+    clean, dirty, broken = tmp_path / "c.whl", tmp_path / "d.tar.gz", tmp_path / "b.tar.gz"
+    with zipfile.ZipFile(clean, "w") as z:
+        z.writestr("gvids/locales.py", "x")
+    src = tmp_path / "f.py"
+    src.write_text("x")
+    with tarfile.open(dirty, "w:gz") as t:
+        t.add(src, "gvids_cli-0/" + "tests/" + "local/f.py")
+    broken.write_bytes(b"not an archive")
+    assert main([str(clean)]) == 0
+    assert main([str(clean), str(dirty)]) == 1
+    assert main([str(broken)]) == 2
+    assert main([str(tmp_path / "missing.whl")]) == 2
+    good = tmp_path / "g.tar.gz"
+    with tarfile.open(good, "w:gz") as t:
+        t.add(src, "gvids_cli-0/gvids/cli.py")
+    raw = good.read_bytes()
+    cut, flipped = tmp_path / "cut.tar.gz", tmp_path / "flip.tar.gz"
+    cut.write_bytes(raw[:-8])
+    flipped.write_bytes(raw[:-8] + bytes([raw[-8] ^ 1]) + raw[-7:])  # one bit of the gzip CRC
+    assert main([str(good)]) == 0
+    assert main([str(cut)]) == 2 and main([str(flipped)]) == 2
+    dirs_only_whl, dirs_only_tgz = tmp_path / "e.whl", tmp_path / "e.tar.gz"
+    with zipfile.ZipFile(dirs_only_whl, "w") as z:
+        z.writestr("gvids/", "")
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    with tarfile.open(dirs_only_tgz, "w:gz") as t:
+        t.add(sub, "gvids_cli-0/gvids", recursive=False)
+    assert main([str(dirs_only_whl)]) == 2 and main([str(dirs_only_tgz)]) == 2
+    bad_crc = tmp_path / "crc.whl"
+    with zipfile.ZipFile(bad_crc, "w", compression=zipfile.ZIP_STORED) as z:
+        z.writestr("gvids/cli.py", "hello world")
+    b2 = bytearray(bad_crc.read_bytes())
+    i = b2.find(b"hello world")
+    b2[i] ^= 1
+    bad_crc.write_bytes(bytes(b2))
+    assert main([str(bad_crc)]) == 2
+    local_dir_only = tmp_path / "ld.whl"
+    with zipfile.ZipFile(local_dir_only, "w") as z:
+        z.writestr("gvids/cli.py", "x")
+        z.writestr("gvids/" + "local/", "")
+    assert main([str(local_dir_only)]) == 1
+    # a whole gzip around a tar whose second header is broken, or that lacks its end record
+    import gzip
+    import io
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as t:
+        for n in ("gvids_cli-0/gvids/cli.py", "gvids_cli-0/" + "gvids/" + "local/x.py"):
+            t.add(src, n)
+    tar = bytearray(buf.getvalue())
+    second = tar.find(b"gvids_cli-0/gvids/local")
+    tar[second + 148] ^= 0x01  # its header checksum
+    bad_hdr, no_end = tmp_path / "h.tar.gz", tmp_path / "n.tar.gz"
+    bad_hdr.write_bytes(gzip.compress(bytes(tar)))
+    no_end.write_bytes(gzip.compress(buf.getvalue()[:1024]))  # first member only, end record gone
+    assert main([str(bad_hdr)]) == 2 and main([str(no_end)]) == 2
+    link_only = tmp_path / "l.whl"
+    with zipfile.ZipFile(link_only, "w") as z:
+        zi = zipfile.ZipInfo("gvids/cli.py")
+        zi.external_attr = (0o120777) << 16  # a Unix symlink
+        z.writestr(zi, "elsewhere")
+    assert main([str(link_only)]) == 2

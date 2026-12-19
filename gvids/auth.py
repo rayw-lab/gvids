@@ -96,7 +96,7 @@ async def client_key(sess: "Session", *, refresh: bool = False, wait_s: float = 
             return k
     sess.seen_key = None
     pg = await sess.page()
-    await pg.goto(sess.VIDS_HOME, wait_until="domcontentloaded", timeout=60_000)
+    await sess.goto(pg, sess.VIDS_HOME, "Vids home")
     if "accounts.google.com" in pg.url:
         raise errors.not_signed_in(sess.profile)
     t = time.time()

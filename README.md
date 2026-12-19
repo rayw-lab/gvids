@@ -36,6 +36,7 @@ A first run, from an empty venv and an empty data folder to hearing the first na
 | Video clips | `gvids omni t2v` (text, or 1-3 reference images with `-i`), `omni extend` (continue a clip in one move), `omni edit` (change a clip by prompt). |
 | Voice and music | `gvids narrate` (Gemini TTS; not metered on Pro/Ultra), `gvids music` (30 s clip or `--song`). |
 | Talking avatars | `gvids avatar "你好，今天讲……"`: preset actors, lip-synced. **Chinese lines work.** |
+| Flow key image, sound effects | In a version 2 `film.yaml`: `key_image.source: gflow` makes the first frame in Google Flow with the free `nano3` model (needs [gflow-cli](https://pypi.org/project/gflow-cli/) 0.119.0 or newer, signed in), and `sfx:` lays CC0 / CC BY sounds from Openverse, credited in `film.CREDITS.md`. Example: [`examples/oil-rig-gflow`](examples/oil-rig-gflow/film.yaml). |
 | Images | `gvids image --aspect 9:16`. |
 | Batches | `gvids batch list.jsonl --dry-run` prices the whole list; `--yes` runs it, resumable. |
 | Local compositing | `gvids compose timeline.json`: no quota, no Google. |
@@ -48,6 +49,12 @@ A first run, from an empty venv and an empty data folder to hearing the first na
   budget and sends nothing, so an agent has to ask first.
 - An outcome that is not known (exit 61) is never resent on its own: the ledger holds that input until
   `gvids jobs fetch` or `jobs resolve` settles it.
+- `jobs resolve --void` on a Vids attempt needs its profile free: while any fetch or make holds that profile it
+  answers exit 11 `profile.locked` and changes nothing. A fetch that finds its attempt settled meanwhile stops
+  with `fetch.settled` and leaves that settlement as it is.
+- Voiding an attempt that still holds a Google operation and was charged (or whose charge is not known yet) needs
+  `--abandon-paid`: Google may still finish
+  it, and sending the same input again pays again. `gvids jobs fetch` it first.
 - A refused request cools the profile down (30 min, then 6 h); launches are spaced and capped per hour.
 - [`AGENTS.md`](AGENTS.md) (Codex and others) and [`skills/gvids/SKILL.md`](skills/gvids/SKILL.md)
   (Claude Code) carry these rules.

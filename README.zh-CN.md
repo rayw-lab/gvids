@@ -31,6 +31,7 @@ gvids narrate "你好，这是我的第一条旁白。" -o hello.wav   # Pro 和
 | 视频片段 | `gvids omni t2v`（文字，或用 `-i` 给 1 到 3 张参考图）、`omni extend`（一镜到底接着拍）、`omni edit`（用提示词改片）。 |
 | 旁白和配乐 | `gvids narrate`（Gemini TTS，Pro 和 Ultra 不扣额度）、`gvids music`（30 秒片段，或加 `--song` 出整曲）。 |
 | 口播头像 | `gvids avatar "你好，今天讲……"`：预设角色，对口型。**台词可以是中文。** |
+| Flow 首帧、音效 | 在 version 2 的 `film.yaml` 里：`key_image.source: gflow` 用 Google Flow 的免费 `nano3` 出首帧（要装 [gflow-cli](https://pypi.org/project/gflow-cli/) 0.119.0 或更新的版本并登录），`sfx:` 从 Openverse 取 CC0 / CC BY 音效，署名写进 `film.CREDITS.md`。例子：[`examples/oil-rig-gflow`](examples/oil-rig-gflow/film.yaml)。 |
 | 生图 | `gvids image --aspect 9:16`。 |
 | 批量 | `gvids batch list.jsonl --dry-run` 先报整单的价，`--yes` 开跑，可以断点续跑。 |
 | 本机合成 | `gvids compose timeline.json`：不扣额度，也不连 Google。 |

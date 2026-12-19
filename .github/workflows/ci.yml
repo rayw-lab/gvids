@@ -30,6 +30,7 @@ jobs:
           python -m build
           mkdir -p /tmp/wheel && cd /tmp/wheel && unzip -q "$GITHUB_WORKSPACE"/dist/*.whl
           python "$GITHUB_WORKSPACE"/scripts/check_public_tree.py --root /tmp/wheel
+          python "$GITHUB_WORKSPACE"/scripts/check_dist.py "$GITHUB_WORKSPACE"/dist/*.whl "$GITHUB_WORKSPACE"/dist/*.tar.gz
   secrets:
     if: github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled')
     runs-on: ubuntu-latest

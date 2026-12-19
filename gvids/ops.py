@@ -11,8 +11,6 @@ import os
 import time
 from pathlib import Path
 
-from playwright.async_api import Error as PlaywrightError
-from playwright.async_api import TimeoutError as PlaywrightTimeout
 
 from . import admission, errors, paths, wire
 from .file_integrity import CHECKS, clip_ok, matches_recorded_file
@@ -197,7 +195,7 @@ async def _generate(sess: Session, store: Store, *, kind: str, feature: int, par
     try:
         text = await sess.genai(method, build(doc), timeout_s=timeout_s)
     except errors.GvidsError as e:
-        if e.code == "profile.cooling":  # stopped by the guard: never sent
+        if e.code in ("profile.cooling", "machine.held"):  # stopped by the guard: never sent
             store.finish(aid, "void", error="not sent: " + e.code, charged=0)
         elif e.charged == "no":  # 401 after heal, 403/429, other 4xx: Google did not process it
             store.finish(aid, "failed", error=e.code, charged=0)
@@ -243,7 +241,7 @@ async def _generate(sess: Session, store: Store, *, kind: str, feature: int, par
             store.finish(aid, "fetch_pending", error=(e.code if isinstance(e, errors.GvidsError) else type(e).__name__))
             if isinstance(e, (KeyboardInterrupt, asyncio.CancelledError)):
                 raise
-            if isinstance(e, errors.GvidsError) and e.code in ("operation.failed", "profile.cooling"):
+            if isinstance(e, errors.GvidsError) and e.code in ("operation.failed", "profile.cooling", "machine.held"):
                 e.charged = word  # a finished failure, or a stop before the next poll: say so, keep the handle
                 e.detail["attempt"] = aid
                 raise
@@ -271,7 +269,7 @@ async def _generate(sess: Session, store: Store, *, kind: str, feature: int, par
             raise errors.GvidsError("generate.charged_no_media", f"charged {charged} but no media: {reason[:200]}",
                                     exit_code=61, charged="yes",
                                     next_action=f"read the kept reply {raw}; then `gvids jobs resolve {aid} --void` "
-                                                "before sending this input again", detail={"attempt": aid, "raw": raw})
+                                                "(add `--abandon-paid` if it asks) before sending this input again", detail={"attempt": aid, "raw": raw})
         store.finish(aid, "failed", error=reason[:300], charged=0, quota_after=after.remaining)
         raise errors.GvidsError("generate.no_media", f"Vids returned no media: {reason[:200]}", exit_code=1,
                                 charged="no", next_action="rephrase the prompt; see `gvids jobs show`",
@@ -288,6 +286,10 @@ async def _generate(sess: Session, store: Store, *, kind: str, feature: int, par
         if isinstance(e, (KeyboardInterrupt, asyncio.CancelledError)):
             raise
         if isinstance(e, errors.GvidsError):
+            _cool(store, sess.profile, e)  # a 429 on the download cools the profile here too, not only in the CLI
+            if e.code in ("download.failed", "media.invalid"):
+                e.next_action = (f"`gvids jobs fetch {aid}`; if it keeps failing the temp URL has expired: give it "
+                                 f"up with `gvids jobs resolve {aid} --void` (add `--abandon-paid` if it asks)")
             e.charged = word
             e.detail["attempt"] = aid
             raise
@@ -393,7 +395,8 @@ async def _poll(sess: Session, op: str, timeout_s: float, every_s: float = 8) ->
         if isinstance(j, dict) and j.get("done") and j.get("error"):  # finished, and Google says it failed
             raise errors.GvidsError("operation.failed", f"Google reports the operation failed: {str(j['error'])[:200]}",
                                     exit_code=9, retryable=False,
-                                    next_action="the handle is kept; check `gvids quota`, then `gvids jobs resolve <id> --void`")
+                                    next_action="the handle is kept; check `gvids quota`, then give the paid result up "
+                                                "with `gvids jobs resolve <id> --void --abandon-paid`")
         if time.monotonic() + every_s > deadline:
             raise TimeoutError(f"operation not done after {timeout_s:.0f}s")
         await asyncio.sleep(every_s)
@@ -422,7 +425,11 @@ async def fetch(sess: Session, store: Store, aid: str, out: Path | None = None) 
             media = wire.parse_media(text)
             if not media:
                 raise errors.GvidsError("fetch.pending", "operation finished without media", exit_code=9)
-            store.finish(a["id"], "downloading", width=media[0].width, height=media[0].height)
+            if not store.move(a["id"], (a["status"],), "downloading", width=media[0].width,
+                              height=media[0].height):
+                raise errors.GvidsError("fetch.settled", f"attempt {a['id']} was settled meanwhile", exit_code=2,
+                                        next_action=f"`gvids jobs show {a['id']}`")
+            a["status"] = "downloading"
             src = media[0].url
             media_ext = media[0].ext
         ext = media_ext or {"narration": "wav", "music_clip": "wav", "music_song": "wav",
@@ -430,12 +437,16 @@ async def fetch(sess: Session, store: Store, aid: str, out: Path | None = None) 
         dest = Path(out or a.get("file") or paths.out_dir() / f"{a['id']}.{ext}")
         try:
             await sess.download(src, dest, check=ext)
-        except errors.GvidsError:
+        except errors.GvidsError as e:
+            if e.code in ("download.failed", "media.invalid"):  # an expired temp URL fails the same way every time
+                e.next_action = (f"`gvids jobs fetch {a['id']}` again; if it keeps failing the temp URL has expired: "
+                                 f"give it up with `gvids jobs resolve {a['id']} --void` (add `--abandon-paid` if it asks)")
             raise
         except Exception as e:  # noqa: BLE001
             raise errors.GvidsError("download.failed", f"download failed: {type(e).__name__}", exit_code=9,
-                                    retryable=True, next_action="the temp URL may have expired; poll again or "
-                                    "`gvids jobs resolve --void`") from e
+                                    retryable=True, next_action=f"the temp URL may have expired: `gvids jobs fetch "
+                                    f"{a['id']}` again, or give it up with `gvids jobs resolve {a['id']} --void "
+                                    f"--abandon-paid`") from e
     except (KeyboardInterrupt, asyncio.CancelledError):
         raise
     except Exception as e:  # noqa: BLE001 - network trouble while polling: still pending, charge per the ledger
@@ -447,7 +458,10 @@ async def fetch(sess: Session, store: Store, aid: str, out: Path | None = None) 
         if e.code == "remote.refused" and "cooling" not in e.detail:
             e.detail["cooling"] = admission.record_refusal(store, sess.profile, e.message)
         raise e
-    store.finish(a["id"], "ok", file=str(dest), sha256=sha256(dest), size=dest.stat().st_size, url=None)
+    if not store.move(a["id"], (a["status"],), "ok", file=str(dest), sha256=sha256(dest), size=dest.stat().st_size,
+                      url=None):  # settled by hand meanwhile: that settlement stands, the file is still handed over
+        return {"ok": True, "attempt": a["id"], "file": str(dest), "warnings": [
+            f"attempt {a['id']} was settled by hand while fetching; the ledger keeps that settlement"]}
     _drop_raw(str(paths.home() / "raw" / f"{a['id']}.txt"))
     return {"ok": True, "attempt": a["id"], "file": str(dest)}
 

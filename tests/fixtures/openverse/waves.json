@@ -1,0 +1,73 @@
+{
+ "result_count": 240,
+ "page_count": 48,
+ "page_size": 5,
+ "page": 1,
+ "results": [
+  {
+   "id": "1efde441-1576-4fcd-a853-25a75ec042eb",
+   "title": "Ambience, Seaside Waves, Close, A.wav",
+   "creator": "InspectorJ",
+   "license": "by",
+   "license_version": "4.0",
+   "attribution": "\"Ambience, Seaside Waves, Close, A.wav\" by InspectorJ is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+   "url": "https://cdn.freesound.org/previews/400/400632_5121236-hq.mp3",
+   "filetype": "mp3",
+   "duration": 300804,
+   "foreign_landing_url": "https://freesound.org/people/InspectorJ/sounds/400632",
+   "provider": "freesound"
+  },
+  {
+   "id": "6044b489-23b0-4c7d-bac5-fb71d5fa48c3",
+   "title": "Waves of Hawaii",
+   "creator": "florianreichelt",
+   "license": "cc0",
+   "license_version": "1.0",
+   "attribution": "\"Waves of Hawaii\" by florianreichelt is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+   "url": "https://cdn.freesound.org/previews/450/450755_6253486-hq.mp3",
+   "filetype": "mp3",
+   "duration": 92833,
+   "foreign_landing_url": "https://freesound.org/people/florianreichelt/sounds/450755",
+   "provider": "freesound"
+  },
+  {
+   "id": "81653f7d-02c6-4797-9f4b-2d6879808e4c",
+   "title": "Waves crashing on the rocks in Veracruz",
+   "creator": "felix.blume",
+   "license": "cc0",
+   "license_version": "1.0",
+   "attribution": "\"Waves crashing on the rocks in Veracruz\" by felix.blume is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+   "url": "https://cdn.freesound.org/previews/411/411509_1661766-hq.mp3",
+   "filetype": "mp3",
+   "duration": 590707,
+   "foreign_landing_url": "https://freesound.org/people/felix.blume/sounds/411509",
+   "provider": "freesound"
+  },
+  {
+   "id": "499feb60-98f0-4748-a5e6-bdf4159f3292",
+   "title": "Viva La Wave",
+   "creator": "Ton in Ton",
+   "license": "by",
+   "license_version": "3.0",
+   "attribution": "\"Viva La Wave\" by Ton in Ton is licensed under CC BY 3.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/3.0/.",
+   "url": "https://prod-1.storage.jamendo.com/?trackid=1245184&format=mp32",
+   "filetype": "mp32",
+   "duration": 295000,
+   "foreign_landing_url": "https://www.jamendo.com/track/1245184",
+   "provider": "jamendo"
+  },
+  {
+   "id": "b09fd453-95ae-4604-aab2-3b7c5cfb6b95",
+   "title": "Zen Ocean Waves,Ocean Waves Ambience.mp3",
+   "creator": "INNORECORDS",
+   "license": "cc0",
+   "license_version": "1.0",
+   "attribution": "\"Zen Ocean Waves,Ocean Waves Ambience.mp3\" by INNORECORDS is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+   "url": "https://cdn.freesound.org/previews/456/456899_9518146-hq.mp3",
+   "filetype": "mp3",
+   "duration": 95779,
+   "foreign_landing_url": "https://freesound.org/people/INNORECORDS/sounds/456899",
+   "provider": "freesound"
+  }
+ ]
+}

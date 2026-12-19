@@ -21,6 +21,12 @@ sys.path.insert(0, str(ROOT / "tests"))
 def _isolated_home(tmp_path, monkeypatch):
     home = tmp_path / "gvids-home"
     monkeypatch.setenv("GVIDS_HOME", str(home))
+    # no test may start a real gflow (or a wrapper around it): a command that does nothing, unless a test
+    # sets its own stand-in
+    monkeypatch.setenv("GVIDS_GFLOW_CMD", "false")
+    monkeypatch.setenv("GVIDS_GFLOWX", "/nonexistent/gflowx.py")
+    # nor spend one of Openverse's 10 searches a day: an address nothing answers on
+    monkeypatch.setenv("GVIDS_OPENVERSE_URL", "http://127.0.0.1:9/v1/audio/")
     monkeypatch.setenv("GVIDS_OUT", str(home / "out"))
     for k in ("GVIDS_CHROME", "GVIDS_FONT"):
         monkeypatch.delenv(k, raising=False)

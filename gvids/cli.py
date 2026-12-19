@@ -736,6 +736,9 @@ def batch(obj, manifest, profile, out_dir, dry_run, yes) -> None:
                     if e.exit_code == 61:
                         stop = e
                         break
+                    if e.code == "machine.held":  # the whole machine waits; the manifest is not to blame
+                        stop = e
+                        break
                     if e.code in ("remote.refused", "profile.cooling"):
                         stop = e
                         st.set_hold(f"batch:{mkey}", admission.BATCH_HOLD_S, f"stopped on {e.code}")
@@ -813,24 +816,39 @@ def film_make(obj, film_file, profile, yes, headed) -> None:
     async def go():
         from .film import make
         from .film.plan import plan
+        from .film.plan import spend as film_spend
         s, lk = _film(film_file)
         st = Store()
         p = plan(s, lk, st)
-        confirm_spend(p.budget, yes=yes, json_mode=obj["json"])
+        confirm_spend(film_spend(p), yes=yes, json_mode=obj["json"])
+        flow_ran = await make.flow_phase(s, lk, st, log=lambda m: click.echo(m, err=True))
+        fx_ran, fx_warn = make.sfx_phase(s, lk, st, log=lambda m: click.echo(m, err=True))
+        flow_ran += fx_ran
+
+        def told(res: dict) -> dict:  # a missing sound effect is said, never an error
+            return {**res, "warnings": [*res.get("warnings", []), *fx_warn]} if fx_warn else res
+        if flow_ran:  # the lock moved on: price what is left against it
+            p = plan(s, lk, st)
         if not any(x.status != "done" for x in p.steps):
-            return {"ok": True, "ran": [], "budget": {}, "lock": str(s.lock_path), "out_dir": str(s.out_dir),
-                    "next": "gvids film sheet " + film_file.name, "profile": profile}
-        if not any(x.status in ("pending", "stale") and x.kind not in ("split", "user_image") for x in p.steps):
+            return told({"ok": True, "ran": flow_ran, "budget": {}, "lock": str(s.lock_path), "out_dir": str(s.out_dir),
+                         "next": "gvids film sheet " + film_file.name, "profile": profile})
+        if not any(x.status in ("pending", "stale") and x.kind not in ("split", "user_image", "sfx")
+                   for x in p.steps):
             # only local work left (reusing finished files, cutting narration): no browser, no send
             res = await make.make(s, lk, None, st, yes=True, log=lambda m: click.echo(m, err=True))
-            return {**res, "profile": profile}
+            return told({**res, "ran": flow_ran + res.get("ran", []), "profile": profile})
         admission.gate(st, profile)
-        async with Session(profile, headless=not headed) as sess:
-            sess.admit = lambda spacing=True: admission.admitted(st, profile, spacing=spacing)
-            sess.canvas_of = st.canvas_of
-            res = await make.make(s, lk, sess, st, yes=True, log=lambda m: click.echo(m, err=True))
+        try:
+            async with Session(profile, headless=not headed) as sess:
+                sess.admit = lambda spacing=True: admission.admitted(st, profile, spacing=spacing)
+                sess.canvas_of = st.canvas_of
+                res = await make.make(s, lk, sess, st, yes=True, log=lambda m: click.echo(m, err=True))
+        except errors.GvidsError as e:  # a refusal outside ops (opening the film's doc) cools the profile too
+            ops._cool(st, profile, e)
+            raise
         res["profile"] = profile
-        return res
+        res["ran"] = flow_ran + res.get("ran", [])
+        return told(res)
     run(go, obj["json"], limit_s=None)
 
 
@@ -862,8 +880,36 @@ def film_compose(obj, film_file, out, dry_run) -> None:
         tl_file = to_timeline.write(s, tl)
         res = render.render(tl, out or s.out_dir / f"{s.path.stem}.mp4", dry_run=dry_run)
         res["timeline"] = str(tl_file)
+        if missing := to_timeline.fx_missing(s, lk):  # said, not an error: the film is made without them
+            res["warnings"] = [*res.get("warnings", []), "left out (run `gvids film make` to fetch): "
+                               + ", ".join(missing)]
         return res
     run(_sync(go), obj["json"], limit_s=None)
+
+
+# ---------------------------------------------------------------- sound effects
+@main.group("sfx")
+def sfx_group() -> None:
+    """Sound effects from Openverse (CC0 and CC BY), for film.yaml's `sfx:` entries."""
+
+
+@sfx_group.command("search")
+@click.argument("query")
+@click.option("--seconds", type=float, default=2.0, show_default=True, help="how long the effect should last")
+@click.pass_obj
+def sfx_search(obj, query, seconds) -> None:
+    """What `sfx:` would pick for QUERY. Uses one of Openverse's 10 searches a day; a query searched before is
+    read from the cache for free. Downloads nothing."""
+    def go():
+        from . import sfx
+        s = sfx.search(query)
+        pick = sfx.pick(s["results"], seconds)
+        top = [{k: r.get(k) for k in ("id", "title", "duration", "license", "attribution")} for r in s["results"][:10]]
+        return {"ok": True, "query": s["query"], "cached": s["cached"], "searches_left": s["searches_left"],
+                "pick": None if pick is None else {k: pick.get(k) for k in ("id", "title", "duration", "license",
+                                                                            "attribution", "url")},
+                "results": top}
+    run(_sync(go), obj["json"])
 
 
 # ---------------------------------------------------------------- when Vids changes
@@ -933,6 +979,14 @@ def jobs_fetch(obj, attempt, out) -> None:
         a = st.attempt(attempt)
         if not a:
             raise errors.usage(f"no attempt {attempt}", next_action="`gvids jobs list` shows the attempt ids")
+        if a["kind"] == "flow_image":  # made in Flow, not Vids: there is nothing to poll here
+            raise errors.usage(f"{a['id']} is a Flow image; Vids has nothing to fetch for it",
+                               next_action=f"look in Flow, then `gvids jobs resolve {a['id']}`")
+        if (h := st.hold(admission.MACHINE_HOLD)):  # before a browser opens: a sign-in error would hide it
+            e = errors.machine_held(h.get("why"))
+            e.detail["attempt"] = a["id"]
+            e.charged = ops._charged_word(a.get("charged"), metered=a.get("kind") != "narration")
+            raise e
         async with Session(a["profile"]) as s:
             return await ops.fetch(s, st, a["id"], out)
     run(go, obj["json"])
@@ -940,11 +994,15 @@ def jobs_fetch(obj, attempt, out) -> None:
 
 @jobs.command("resolve")
 @click.argument("attempt")
-@click.option("--void", "how", flag_value="void", required=True,
+@click.option("--void", "how", flag_value="void",
               help="settle an unknown / stuck attempt as 'no usable result' so its input can be sent again")
+@click.option("--ok-file", "ok_file", type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="a Flow image only: the file it did make (found in its output folder or downloaded from Flow)")
 @click.option("--charged", type=click.IntRange(0), help="what `gvids quota` showed it cost, if you checked")
+@click.option("--abandon-paid", is_flag=True,
+              help="void a charged attempt that still holds a Google operation (its result is given up)")
 @click.pass_obj
-def jobs_resolve(obj, attempt, how, charged) -> None:
+def jobs_resolve(obj, attempt, how, ok_file, charged, abandon_paid) -> None:
     """Settle an attempt left reserved / unknown / downloading / fetch_pending, by hand."""
     def go():
         st = Store()
@@ -954,8 +1012,61 @@ def jobs_resolve(obj, attempt, how, charged) -> None:
         if a["status"] not in ("reserved", "unknown", "downloading", "fetch_pending"):
             raise errors.usage(f"attempt {a['id']} is {a['status']}, nothing to settle",
                                next_action="only reserved / unknown / downloading / fetch_pending attempts need it")
-        st.finish(a["id"], "void", url=None, charged=a["charged"] if charged is None else charged,
-                  error=f"resolved by hand from {a['status']}")
+        if (how == "void") == bool(ok_file):
+            raise errors.usage("say how it ended: --void, or --ok-file IMAGE (Flow images)")
+        if ok_file:
+            if a["kind"] != "flow_image":
+                raise errors.usage("--ok-file settles Flow images only; a Vids result is fetched with `gvids jobs fetch`")
+            from .bridge import gflow
+            f = ok_file.resolve()
+            if not gflow.settle_ok(st, a["id"], [{"file": str(f), "sha256": ops.sha256(f), "size": f.stat().st_size}],
+                                   charged=charged or 0, extra={"resolved_by_hand": True},
+                                   was=("reserved", "unknown")):
+                raise errors.usage(f"attempt {a['id']} was settled meanwhile; nothing changed")
+            return {"ok": True, "attempt": a["id"], "was": a["status"], "now": "ok", "file": str(f)}
+        if a["kind"] == "flow_image" and a["status"] == "reserved" and time.time() - a["created_at"] < 1800:
+            raise errors.usage(f"{a['id']} may still be running (reserved {int(time.time() - a['created_at'])} s ago)",
+                               next_action="wait for it to end, or settle it after half an hour")
+        def paid_check(row: dict) -> None:  # on the row as read under the lease
+            paid = max(row.get("charged") or 0, charged or 0)
+            unknown = row.get("charged") is None and not charged  # the handle landed before the charge did
+            if str(row.get("url") or "").startswith("op:") and (paid > 0 or unknown) and not abandon_paid:
+                raise errors.usage(f"{row['id']} is paid ({paid if paid else 'charge not known'}) and Google may "
+                                   f"still finish it",
+                                   next_action=f"`gvids jobs fetch {row['id']}` first; to give the paid result up and "
+                                               f"allow sending the input again (paying again): "
+                                               f"`gvids jobs resolve {row['id']} --void --abandon-paid`")
+        lease = None
+        if a["kind"] != "flow_image":
+            # a Vids attempt is only voided while nothing holds its profile: a running `jobs fetch` or make
+            # could be about to write the paid result, and voiding under it loses the handle. Always taken,
+            # even when the profile folder is missing for a moment (a `profiles import --refresh` swaps it).
+            from .profile_lease import ProfileLease
+            lease = ProfileLease(paths.profile_dir(a["profile"]))
+            if not lease.try_acquire():
+                e = errors.profile_locked(a["profile"], f"a fetch or make may be settling {a['id']}")
+                e.next_action = f"try again once it ends; `gvids jobs show {a['id']}` first"
+                raise e
+            a = st.attempt(a["id"]) or a  # read again under the lease: what a fetch settled before it stands
+            try:
+                if a["status"] not in ("reserved", "unknown", "downloading", "fetch_pending"):
+                    raise errors.usage(f"attempt {a['id']} is {a['status']} now, nothing to settle")
+                paid_check(a)
+            except errors.GvidsError:
+                lease.release()
+                raise
+        try:
+            with st.tx() as c:  # only from the state read above: a result that landed meanwhile stands
+                n = c.execute("UPDATE attempts SET status='void', finished_at=?, url=NULL, charged=?, error=? "
+                              "WHERE id=? AND status=?",
+                              (time.time(), a["charged"] if charged is None else charged,
+                               f"resolved by hand from {a['status']}", a["id"], a["status"])).rowcount
+        finally:
+            if lease:
+                lease.release()
+        if n != 1:
+            raise errors.usage(f"attempt {a['id']} changed while settling it; nothing changed",
+                               next_action=f"`gvids jobs show {a['id']}`")
         return {"ok": True, "attempt": a["id"], "was": a["status"], "now": "void"}
     run(_sync(go), obj["json"])
 
@@ -1005,6 +1116,10 @@ def doctor_checks() -> list[dict]:
         add("data_dir", False, "make the data folder writable, or point GVIDS_HOME somewhere that is")
     signed = [p for p in paths.list_profiles() if _signed_in(paths.profile_dir(p))]
     add("profile", bool(signed), "gvids auth login", profiles=len(signed))
+    from .bridge import gflow
+    g = gflow.detect()  # optional: only Flow key frames need it
+    checks.append({"name": "gflow", "ok": g["ok"], "optional": True, "fix": g["fix"],
+                   **({"version": g["version"]} if g.get("version") else {})})
     return checks
 
 
@@ -1055,7 +1170,7 @@ def doctor(obj, offline, bundle, profile) -> None:
                 checks.append({"name": "vids", "ok": False, "fix": e.to_dict()["next_action"], "error": e.code})
             except Exception as e:  # noqa: BLE001
                 checks.append({"name": "vids", "ok": False, "fix": "gvids auth login", "error": type(e).__name__})
-        res = {"ok": all(c["ok"] for c in checks), "version": __version__, "checks": checks}
+        res = {"ok": all(c["ok"] or c.get("optional") for c in checks), "version": __version__, "checks": checks}
         if bundle:
             res["bundle"] = str(doctor_bundle(bundle, checks))
         return res
@@ -1154,6 +1269,22 @@ def export(obj, profile, doc_id, out) -> None:
                 "broken_card_s": card}
     run(go, obj["json"])
 
+
+def _extensions() -> None:
+    """A maintainer's own checkout may carry extra commands in gvids/local/; the published package does
+    not, and then nothing changes."""
+    import importlib
+    name = f"{__package__}.local"
+    try:
+        mod = importlib.import_module(name)
+    except ModuleNotFoundError as e:
+        if e.name != name:
+            raise
+        return
+    mod.register(main)
+
+
+_extensions()
 
 if __name__ == "__main__":
     main()

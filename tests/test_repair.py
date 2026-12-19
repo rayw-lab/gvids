@@ -6,7 +6,6 @@ import stat
 import sys
 from pathlib import Path
 
-import pytest
 
 from gvids import drift, errors, locales
 

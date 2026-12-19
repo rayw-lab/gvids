@@ -13,6 +13,7 @@ import re
 import shutil
 import sys
 import time
+import urllib.error
 import urllib.request
 from typing import Callable
 from pathlib import Path
@@ -57,6 +58,11 @@ def _ui(action: str, **fmt) -> re.Pattern:
 DOC_RE = re.compile(r"/videos/d/([A-Za-z0-9_-]{20,})/")
 
 
+# Called with the Session after its browser lease is taken and before Chrome starts; raising stops the
+# session (the lease is released). Empty in this package; a local extension may check the profile here.
+ON_ENTER: list = []
+
+
 class Session:
     VIDS_HOME = VIDS_HOME
 
@@ -75,6 +81,8 @@ class Session:
     async def __aenter__(self) -> "Session":
         await self.lease.aacquire()
         try:
+            for hook in ON_ENTER:
+                hook(self)
             self._pw = await async_playwright().start()
             self.ctx = await self._pw.chromium.launch_persistent_context(
                 str(self.dir), executable_path=str(paths.chrome_path()), headless=self.headless,
@@ -211,7 +219,7 @@ class Session:
         a page load re-syncs. An account chooser is clicked
         through; a password or 2-step page is the user's to handle (not_signed_in)."""
         pg = await self.page()
-        await pg.goto(VIDS_HOME, wait_until="domcontentloaded", timeout=60_000)
+        await self.goto(pg, VIDS_HOME, "Vids home")
         t = time.time()
         while time.time() - t < 45:
             u = pg.url
@@ -277,8 +285,12 @@ class Session:
         try:
             await asyncio.to_thread(_get)
         except Exception as e:  # noqa: BLE001 - fall back to the browser's own client
+            if isinstance(e, urllib.error.HTTPError) and e.code == 429:
+                raise errors.refused("download", 429) from e  # rate limited: no second knock from the browser
             assert self.ctx is not None
             r = await self.ctx.request.get(url, timeout=300_000)
+            if r.status == 429:
+                raise errors.refused("download", 429) from e
             if r.status != 200:
                 raise errors.GvidsError("download.failed", f"download HTTP {r.status} ({type(e).__name__})", exit_code=9,
                                         charged="yes", retryable=True, next_action="gvids jobs fetch <id>") from e
@@ -315,6 +327,13 @@ class Session:
         except Exception:  # noqa: BLE001
             pass
 
+    async def goto(self, pg: Page, url: str, where: str) -> None:
+        """Open a Vids page; Google answering 403/429 is a refusal (the profile cools), not an editor change."""
+        resp = await pg.goto(url, wait_until="domcontentloaded", timeout=60_000)
+        status = getattr(resp, "status", None)
+        if status in (403, 429):
+            raise errors.refused(where, status)
+
     async def page(self) -> Page:
         assert self.ctx is not None
         return self.ctx.pages[0] if self.ctx.pages else await self.ctx.new_page()
@@ -323,13 +342,12 @@ class Session:
 
     async def new_doc(self, canvas: str = "landscape") -> str:
         pg = await self.page()
-        await pg.goto(NEW_DOC_URL, wait_until="domcontentloaded", timeout=60_000)
+        await self.goto(pg, NEW_DOC_URL, "new Vids doc")
         t = time.time()
         while time.time() - t < 60:
             m = DOC_RE.search(pg.url)
             if m:
-                await pg.goto(f"https://docs.google.com/videos/d/{m.group(1)}/edit", wait_until="domcontentloaded",
-                              timeout=60_000)
+                await self.goto(pg, f"https://docs.google.com/videos/d/{m.group(1)}/edit", "Vids editor")
                 # Chinese accounts get the dialog.start dialog; English ones land straight in the editor.
                 t2 = time.time()
                 while time.time() - t2 < 60:
@@ -437,7 +455,7 @@ class Session:
 
     async def _open_editor(self, doc_id: str) -> Page:
         pg = await self.page()
-        await pg.goto(f"https://docs.google.com/videos/d/{doc_id}/edit", wait_until="domcontentloaded", timeout=60_000)
+        await self.goto(pg, f"https://docs.google.com/videos/d/{doc_id}/edit", "Vids editor")
         if "accounts.google.com" in pg.url:
             raise errors.not_signed_in(self.profile)
         # A doc nobody has put anything on yet shows the dialog.start dialog on every open, sometimes seconds after the
@@ -564,13 +582,7 @@ class Session:
             if await panel.first.get_attribute("aria-pressed") != "true":
                 await panel.first.click(timeout=15_000)
             add = pg.get_by_role("button", name=_ui("panel.ingredients"))
-            try:
-                await add.first.wait_for(timeout=8_000)
-            except Exception:  # noqa: BLE001 - the prompt card is collapsed
-                more = pg.get_by_role("button", name=_ui("panel.expand"))
-                if await more.count():
-                    await more.first.click(timeout=5_000)
-                await add.first.wait_for(timeout=10_000)
+            await _open_prompt_card(pg, add)
             for i, img in enumerate(images, 1):
                 await self._add_ref_image(pg, Path(img))
                 try:
@@ -664,6 +676,25 @@ class Session:
         await pg.reload()
         await pg.wait_for_timeout(12_000)
         return seen
+
+
+async def _open_prompt_card(pg: Page, add, wait_s: float = 30) -> None:
+    """The AI-clip panel often opens with its prompt card collapsed, and sometimes draws it late (seen live: an 8 s
+    wait then one Expand look missed it). Poll: as soon as panel.ingredients shows, done; while only
+    panel.expand shows, click it (again after 3 s if the click was swallowed)."""
+    more = pg.get_by_role("button", name=_ui("panel.expand"))
+    t, clicked = time.time(), 0.0
+    while time.time() - t < wait_s:
+        if await add.count() and await add.first.is_visible():
+            return
+        if await more.count() and time.time() - clicked > 3:
+            try:
+                await more.first.click(timeout=3_000)
+                clicked = time.time()
+            except Exception:  # noqa: BLE001 - redrawn under the click: look again
+                pass
+        await pg.wait_for_timeout(500)
+    await add.first.wait_for(timeout=1_000)  # raises the locator's own timeout for the caller's drift report
 
 
 async def _controls(pg: Page) -> dict:

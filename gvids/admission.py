@@ -33,6 +33,10 @@ PROFILE_GAP_S = int(os.environ.get("GVIDS_PROFILE_GAP_S", 60))
 GLOBAL_GAP_S = int(os.environ.get("GVIDS_GLOBAL_GAP_S", 15))
 MAX_SUBMITS_PER_HOUR = int(os.environ.get("GVIDS_MAX_SUBMITS_PER_HOUR", 12))
 BATCH_HOLD_S = int(os.environ.get("GVIDS_BATCH_HOLD_S", 1800))
+MACHINE_HOLD = "machine"  # a hold under this name stops every generation and poll; the published gvids never sets one
+# Called inside record_refusal's transaction as fn(conn, profile, now, repeat); a maintainer's extension may
+# add one. Whatever it returns (a dict) is merged into record_refusal's answer.
+ON_REFUSAL: list = []
 
 
 def record_refusal(store: Store, profile: str, why: str) -> dict:
@@ -44,11 +48,23 @@ def record_refusal(store: Store, profile: str, why: str) -> dict:
         cool = REPEAT_COOLDOWN_S if repeat else FIRST_COOLDOWN_S
         c.execute("UPDATE admission SET cooldown_until=?, last_refusal_at=?, refusals=?, cooling_why=? WHERE profile=?",
                   (now + cool, now, (row["refusals"] or 0) + 1 if repeat else 1, why[:200], profile))
-    return {"profile": profile, "cooldown_s": cool, "repeat": repeat, "until": now + cool}
+        extra = {}
+        for fn in ON_REFUSAL:  # an extension's failure must not take this profile's cooldown down with it
+            c.execute("SAVEPOINT on_refusal")
+            try:
+                extra.update(fn(c, profile, now, repeat) or {})
+            except Exception as e:  # noqa: BLE001
+                c.execute("ROLLBACK TO on_refusal")
+                extra.setdefault("hook_errors", []).append(f"{getattr(fn, '__name__', fn)}: {type(e).__name__}: {e}"[:200])
+                print(f"gvids: refusal hook failed ({type(e).__name__}); the cooldown still holds", file=sys.stderr)
+            c.execute("RELEASE on_refusal")
+    return {"profile": profile, "cooldown_s": cool, "repeat": repeat, "until": now + cool, **extra}
 
 
 def gate(store: Store, profile: str) -> None:
-    """Raise unless this profile may launch now (not cooling)."""
+    """Raise unless this profile may launch now (no machine hold, not cooling)."""
+    if (h := store.hold(MACHINE_HOLD)):
+        raise errors.machine_held(h.get("why"))
     row = store.admission_row(profile)
     if (row["cooldown_until"] or 0) > time.time():
         raise errors.cooling(profile, row["cooldown_until"])
@@ -60,7 +76,8 @@ def cooling_status(store: Store, profile: str) -> dict:
     until = row["cooldown_until"] or 0
     return {"profile": profile, "cooling": until > now, "until": until if until > now else None,
             "why": row.get("cooling_why") if until > now else None,
-            "submits_last_hour": store.submits_since(profile, now - 3600), "max_submits_per_hour": MAX_SUBMITS_PER_HOUR}
+            "submits_last_hour": store.submits_since(profile, now - 3600), "max_submits_per_hour": MAX_SUBMITS_PER_HOUR,
+            **({"machine_hold": h.get("why")} if (h := store.hold(MACHINE_HOLD)) else {})}
 
 
 def clear_cooling(store: Store, profile: str) -> bool:
@@ -84,6 +101,10 @@ async def admitted(store: Store, profile: str, *, spacing: bool = True):
         while True:
             conn.execute("BEGIN IMMEDIATE")
             now = time.time()
+            held = conn.execute("SELECT why FROM holds WHERE name=? AND until>?", (MACHINE_HOLD, now)).fetchone()
+            if held:
+                conn.execute("ROLLBACK")
+                raise errors.machine_held(held[0])
             row = conn.execute("SELECT cooldown_until FROM admission WHERE profile=?", (profile,)).fetchone()
             if row and (row[0] or 0) > now:
                 conn.execute("ROLLBACK")
@@ -140,7 +161,8 @@ async def wait_launch(store: Store, profile: str) -> None:
             row = c.execute("SELECT last_done_at FROM admission WHERE profile=?", (profile,)).fetchone()
             last_any = c.execute("SELECT COALESCE(MAX(last_launch_at),0) FROM admission").fetchone()[0]
             hour = [r[0] for r in c.execute("SELECT created_at FROM attempts WHERE profile=? AND created_at>? "
-                                            "ORDER BY created_at", (profile, now - 3600))]
+                                            "AND kind!='flow_image' ORDER BY created_at",  # Flow is not Vids
+                                            (profile, now - 3600))]
             cap_wait = (hour[0] + 3600 - now) if len(hour) >= MAX_SUBMITS_PER_HOUR else 0
             wait = max((row[0] or 0) + PROFILE_GAP_S - now, last_any + GLOBAL_GAP_S - now, cap_wait, 0)
             if wait <= 0:

@@ -12,8 +12,9 @@ rules below are not optional.
    Only after the user agrees, rerun with `--yes`. Never add `--yes` on your own.
 2. **Exit 61 (outcome unknown): never resend.** The request may have been charged. Run `gvids quota` to
    see whether the bucket moved and `gvids jobs list` for the attempt, then `gvids jobs fetch <id>` (picks
-   the result up, sends nothing) or, if it truly produced nothing, `gvids jobs resolve <id> --void`. Ask
-   the user before `resolve`.
+   the result up, sends nothing) or, if it truly produced nothing, `gvids jobs resolve <id> --void`; a
+   charged (or not yet known) attempt that still holds a Google operation also needs `--abandon-paid`. Ask the user before
+   `resolve`.
 3. **Exit 10 (refused, cooling down): stop.** Google turned a request down; the profile is cooling for
    30 min (6 h if it happens again). Tell the user `next_action`; do not switch profiles to get around
    it and do not `cooling --clear` unless the user asks.

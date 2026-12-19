@@ -1,0 +1,15 @@
+{
+ "status": "fail",
+ "error": {
+  "type": "https://gflow-cli.dev/errors/bad-parameter",
+  "title": "Invalid Parameter",
+  "detail": "--ref 'gflow/does-not-exist.png' does not exist as a file and is not a valid asset UUID. Pass either a local image path or a 32-char hex UUID with hyphens (from a prior `gflow image upload`).",
+  "charged": "no",
+  "next_action": "fix_input",
+  "retryable": false,
+  "docs": "gflow docs errors",
+  "class": "UsageError",
+  "exit_code": 2,
+  "exit_code_legacy": 2
+ }
+}

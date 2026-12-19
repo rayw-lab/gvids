@@ -33,11 +33,21 @@ class Plan:
     est_minutes: float
 
     def to_dict(self) -> dict:
-        return {"steps": [asdict(s) for s in self.steps], "budget": self.budget, "est_minutes": self.est_minutes}
+        d = {"steps": [asdict(s) for s in self.steps], "budget": self.budget, "est_minutes": self.est_minutes}
+        flow = [s for s in self.steps if s.kind == "flow_image"]
+        if flow:  # v1 films never have this key: their plan reads exactly as before
+            d["flow"] = {"images": sum(s.status in ("pending", "stale") for s in flow),
+                         "note": "Google Flow, nano3: 0 credits; counts against Flow's daily image allowance"}
+        return d
 
 
 def _key(*parts) -> str:
     return hashlib.sha1(json.dumps(parts, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:20]
+
+
+def sfx_key(fx) -> str:
+    """A sound effect's step key: plan, make and compose all use this one."""
+    return _key("sfx", fx.query, fx.seconds)
 
 
 def joined_text(lines: list[str]) -> str:
@@ -54,6 +64,9 @@ def steps_of(spec: FilmSpec) -> list[Step]:
         if k.file:
             up = _key("key_image", "file", ops.sha256(k.file))
             out.append(Step("key_image", "user_image", up, {}, submits=0, detail={"file": str(k.file)}))
+        elif k.source == "gflow":  # made in Flow: no Vids quota, no Vids submit (Flow's daily image allowance)
+            up = _key("key_image", "gflow", k.prompt, spec.aspect, [ops.sha256(r) for r in k.refs])
+            out.append(Step("key_image", "flow_image", up, {}, submits=0, detail={"flow": True}))
         else:
             up = _key("key_image", k.prompt, spec.aspect)
             out.append(Step("key_image", "image", up, {"images": 1}))
@@ -73,6 +86,9 @@ def steps_of(spec: FilmSpec) -> list[Step]:
         bucket = "music_songs" if spec.music.kind == "song" else "music_clips"
         out.append(Step("music", f"music_{spec.music.kind}", _key("music", spec.music.prompt, spec.music.kind),
                         {bucket: 1}))
+    for i, fx in enumerate(spec.sfx, 1):  # v2: Openverse sounds, fetched before any Vids session; no quota
+        out.append(Step(f"sfx{i}", "sfx", sfx_key(fx), {}, submits=0,
+                        detail={"query": fx.query}))
     return out
 
 
@@ -89,6 +105,9 @@ def _ledger_key(spec: FilmSpec, step: Step, lock: dict) -> str | None:
     """The ledger's own key for this step's request, when it can be known before running (else None)."""
     if step.kind == "image":
         return ops.input_key("image", {"prompt": spec.key_image.prompt, "aspect": spec.aspect, "style": None})
+    if step.kind == "flow_image":
+        from ..bridge import gflow
+        return gflow.input_key(spec.key_image.prompt, list(spec.key_image.refs), spec.aspect)
     if step.kind == "omni_t2v":
         s = spec.segments[0]
         return ops.input_key("omni_t2v", {"prompt": s.prompt, "seconds": s.seconds, "orientation": spec.orientation,
@@ -125,6 +144,17 @@ def _upstream(st: Step) -> str | None:
     return _UPSTREAM.get(st.kind)
 
 
+def _flow_reusable(store: Store, lk: str | None) -> dict | None:
+    from ..bridge import gflow  # the same test make uses: the key image (the first image) on disk, whole
+    return gflow.reusable(store, lk, first_only=True) if lk else None
+
+
+def spend(p: Plan) -> dict[str, int]:
+    """What a make asks agreement for: the Vids budget plus the Flow images to make (0 credits, still asked)."""
+    flow_n = sum(s.kind == "flow_image" and s.status in ("pending", "stale") for s in p.steps)
+    return {**p.budget, "flow_images": flow_n}
+
+
 def reusable_record(store: Store, lk: str | None) -> dict | None:
     """The ledger's finished result for this exact input, only if its file is still on disk, whole."""
     prev = store.done_for_key(lk) if lk else None
@@ -132,6 +162,16 @@ def reusable_record(store: Store, lk: str | None) -> dict | None:
                                                            size=prev.get("size")):
         return prev
     return None
+
+
+def _sfx_safe(st: Step, rec: dict) -> bool:
+    """A sound effect whose cached file cannot be read is fetched again (free); anything else still says so."""
+    if st.kind != "sfx":
+        return _file_ok(rec)
+    try:
+        return _file_ok(rec)
+    except OSError:
+        return False
 
 
 def plan(spec: FilmSpec, lock: dict, store: Store) -> Plan:
@@ -142,7 +182,7 @@ def plan(spec: FilmSpec, lock: dict, store: Store) -> Plan:
         rec = lock.get(st.name)
         if st.kind == "user_image":
             st.status = "done"
-        elif rec and rec.get("input_key") == st.input_key and _file_ok(rec):
+        elif rec and rec.get("input_key") == st.input_key and _sfx_safe(st, rec):
             st.status = "done"
         else:
             st.status = "stale" if rec else "pending"
@@ -150,7 +190,7 @@ def plan(spec: FilmSpec, lock: dict, store: Store) -> Plan:
             # The ledger key of a step whose upstream will be made again is not known yet: never guess it from the
             # old upstream file (that would price a resend at zero). Budget it instead; make reuses if it can.
             lk = _ledger_key(spec, st, known) if (up is None or status.get(up) in ("done", "reusable")) else None
-            if prev := reusable_record(store, lk):
+            if prev := (_flow_reusable(store, lk) if st.kind == "flow_image" else reusable_record(store, lk)):
                 st.status = "reusable"
                 known[st.name] = {"input_key": st.input_key, "file": prev["file"], "sha256": prev.get("sha256")}
             elif lk and (p := store.pending_for_key(lk)):

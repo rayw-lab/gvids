@@ -42,9 +42,41 @@ def build(spec: FilmSpec, lock: dict) -> Timeline:
         music = MusicSpec(Path(rec["file"]), spec.mix.music_lufs, spec.music.fit, spec.music.duck)
     tl = Timeline(canvas=Canvas(w, h, 24), video=chain.parts(lock, len(spec.segments)), texts=texts, voices=voices,
                   music=music, video_audio_lufs=spec.mix.video_audio_lufs, voice_lufs=spec.mix.voice_lufs,
-                  master_lufs=spec.mix.master_lufs, hold_end_s=spec.hold_end_s, font=spec.text.font)
+                  master_lufs=spec.mix.master_lufs, hold_end_s=spec.hold_end_s, font=spec.text.font, fx=_fx(spec, lock))
     tlm.check(tl)
     return tl
+
+
+def fx_missing(spec: FilmSpec, lock: dict) -> list[str]:
+    """The sound effects the film asks for that compose leaves out (not fetched yet, or the cached file is gone
+    or changed): `film make` fetches them again."""
+    return _fx_records(spec, lock)[1]
+
+
+def _fx(spec: FilmSpec, lock: dict) -> list:
+    return _fx_records(spec, lock)[0]
+
+
+def _fx_records(spec: FilmSpec, lock: dict) -> tuple[list, list[str]]:
+    if not spec.sfx:  # nothing here touches a film without sound effects
+        return [], []
+    from .. import ops
+    from ..sfx import gain_db
+    from .plan import sfx_key
+    out, missing = [], []
+    for i, fx in enumerate(spec.sfx, 1):
+        rec = lock.get(f"sfx{i}")
+        f = Path((rec or {}).get("file") or "")
+        try:
+            same = f.is_file() and ops.sha256(f) == (rec or {}).get("sha256")
+        except OSError:  # unreadable: left out like a missing one
+            same = False
+        if not rec or rec.get("input_key") != sfx_key(fx) or not same:
+            missing.append(f"sfx{i} ({fx.query})")
+            continue
+        out.append(tlm.FxItem(Path(rec["file"]), fx.at, float(rec.get("seconds") or fx.seconds),
+                              gain_db(float(rec["lufs"]), spec.mix.fx_lufs, fx.gain_db), rec.get("attribution") or ""))
+    return out, missing
 
 
 def write(spec: FilmSpec, tl: Timeline) -> Path:

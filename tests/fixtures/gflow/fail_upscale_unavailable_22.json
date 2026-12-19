@@ -1,0 +1,18 @@
+{
+ "status": "fail",
+ "error": {
+  "type": "https://gflow-cli.dev/errors/upscale-unavailable",
+  "title": "Upscale unavailable for this account",
+  "status": 403,
+  "detail": "4K upscale requires a Flow Ultra subscription. Your account supports up to 2K (use --scale 2k).",
+  "remediation_hint": "This upscale resolution is not available on your account. 4K and 8K upscaling require a Flow Ultra subscription — use --scale 2k, or upgrade your plan. If you just upgraded, re-run `gflow auth login --profile <name>` to refresh the session.",
+  "route": "upsampleImage",
+  "charged": "no",
+  "next_action": "none",
+  "docs": "gflow docs errors",
+  "class": "UpscaleUnavailableError",
+  "exit_code": 22,
+  "exit_code_legacy": 22,
+  "retryable": false
+ }
+}

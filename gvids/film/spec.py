@@ -16,6 +16,9 @@ RESOLUTIONS = {"720p": (720, 1280), "1080p": (1080, 1920)}  # (short side, long 
 class KeyImage:
     prompt: str | None = None
     file: Path | None = None  # the person's own image: no image is generated
+    source: str = "vids"  # v2: "gflow" makes it in Google Flow (nano3, 0 credits) instead of from the Vids quota
+    refs: tuple[Path, ...] = ()  # gflow only: one or two local images it starts from
+    profile: str | None = None  # gflow only: the Flow account to use (else the gflow side chooses)
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,15 @@ class Mix:
     music_lufs: float = -26.0
     voice_lufs: float = -16.0
     master_lufs: float = -15.0
+    fx_lufs: float = -30.0  # v2: where each sound effect sits before its own gain_db
+
+
+@dataclass(frozen=True)
+class Sfx:
+    query: str  # what to search Openverse for (CC0 and CC BY sounds)
+    at: float  # start time in the film, seconds
+    seconds: float = 2.0
+    gain_db: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -87,6 +99,7 @@ class FilmSpec:
     music: Music | None = None
     text: Text = field(default_factory=Text)
     mix: Mix = field(default_factory=Mix)
+    sfx: list[Sfx] = field(default_factory=list)
 
     @property
     def base(self) -> Path:
@@ -156,10 +169,15 @@ def _span(start: float, end: float, where: str) -> None:
         raise errors.usage(f"{where}: end ({end}) must be after start ({start})")
 
 def parse(d, path: Path) -> FilmSpec:
+    ver = d.get("version") if isinstance(d, dict) else None
+    later = isinstance(ver, int) and not isinstance(ver, bool) and ver == 2  # fields only a v2 file may use
     d = _obj(d, "film", {"version", "title", "canvas", "key_image", "segments", "hold_end_s", "narration", "music",
-                         "text", "mix"}, {"version", "canvas", "segments"})
-    if d["version"] != 1:
-        raise errors.usage("version: only 1 is known")
+                         "text", "mix"} | ({"sfx"} if later else set()), {"version", "canvas", "segments"})
+    if d["version"] not in (1, 2):  # a v1 file is read exactly as before (YAML `true` == 1 included)
+        raise errors.usage("version: 1 or 2")
+    v2 = d["version"] == 2
+    if v2 and (isinstance(d["version"], bool) or not isinstance(d["version"], int)):
+        raise errors.usage("version: 2 must be the whole number 2")
     base = path.resolve().parent
     c = _obj(d["canvas"], "canvas", {"orientation", "resolution"})
     orientation = _choice(c.get("orientation", "portrait"), "canvas.orientation", ("portrait", "landscape"))
@@ -174,7 +192,9 @@ def parse(d, path: Path) -> FilmSpec:
         segs.append(Segment(str(s["prompt"]), s["seconds"]))
     key = None
     if d.get("key_image"):
-        k = _obj(d["key_image"], "key_image", {"prompt", "file"})
+        k = _obj(d["key_image"], "key_image",
+                 {"prompt", "file"} | ({"source", "model", "refs", "profile"} if v2 else set()))
+        src = _choice(k.get("source", "vids"), "key_image.source", ("vids", "gflow"))
         f = None
         if k.get("file"):
             f = Path(k["file"]).expanduser()
@@ -183,7 +203,22 @@ def parse(d, path: Path) -> FilmSpec:
                 raise errors.usage(f"key_image.file: not found: {f}")
         elif not k.get("prompt"):
             raise errors.usage("key_image: give prompt or file")
-        key = KeyImage(k.get("prompt"), f)
+        refs: list[Path] = []
+        if src == "gflow":
+            if f is not None or not k.get("prompt"):
+                raise errors.usage("key_image: source gflow makes the image from a prompt (no file)")
+            _choice(k.get("model", "nano3"), "key_image.model", ("nano3",))
+            for i, r in enumerate(_list(k.get("refs") or [], "key_image.refs")):
+                rp = Path(str(r)).expanduser()
+                rp = rp if rp.is_absolute() else base / rp
+                if not rp.is_file():
+                    raise errors.usage(f"key_image.refs[{i}]: not found: {rp}")
+                refs.append(rp)
+            if len(refs) > 2:
+                raise errors.usage("key_image.refs: at most 2 images")
+        elif {"model", "refs", "profile"} & set(k):
+            raise errors.usage("key_image: model, refs and profile go with source: gflow")
+        key = KeyImage(k.get("prompt"), f, src, tuple(refs), str(k["profile"]) if k.get("profile") else None)
     nar = None
     if d.get("narration"):
         n = _obj(d["narration"], "narration", {"voice", "mode", "lines", "at"}, {"lines"})
@@ -230,17 +265,27 @@ def parse(d, path: Path) -> FilmSpec:
         text = Text(font, title, labels)
     mix = Mix()
     if d.get("mix"):
-        x = _obj(d["mix"], "mix", {"video_audio_lufs", "music_lufs", "voice_lufs", "master_lufs"})
+        x = _obj(d["mix"], "mix", {"video_audio_lufs", "music_lufs", "voice_lufs", "master_lufs"}
+                 | ({"fx_lufs"} if v2 else set()))
         vol = x.get("video_audio_lufs", -30.0)
         mix = Mix(None if vol is None else _num(vol, "mix.video_audio_lufs", -70, 0),
                   _num(x.get("music_lufs", -26.0), "mix.music_lufs", -70, 0),
                   _num(x.get("voice_lufs", -16.0), "mix.voice_lufs", -70, 0),
-                  _num(x.get("master_lufs", -15.0), "mix.master_lufs", -70, 0))
+                  _num(x.get("master_lufs", -15.0), "mix.master_lufs", -70, 0),
+                  _num(x.get("fx_lufs", -30.0), "mix.fx_lufs", -70, 0))
+    fx = []
+    for i, e in enumerate(_list(d.get("sfx") or [], "sfx")):
+        e = _obj(e, f"sfx[{i}]", {"query", "at", "seconds", "gain_db"}, {"query", "at"})
+        q = " ".join(str(e["query"]).split())
+        if not q:
+            raise errors.usage(f"sfx[{i}].query: empty")
+        fx.append(Sfx(q, _num(e["at"], f"sfx[{i}].at", 0), _num(e.get("seconds", 2.0), f"sfx[{i}].seconds", 0.5, 30),
+                      _num(e.get("gain_db", 0.0), f"sfx[{i}].gain_db", -20, 12)))
     if not segs:
         raise errors.usage("segments: at least one segment is needed")
     return FilmSpec(path=path.resolve(), segments=segs, title=str(d.get("title") or ""), orientation=orientation,
                     resolution=resolution, key_image=key, hold_end_s=_num(d.get("hold_end_s", 0), "hold_end_s", 0, 10),
-                    narration=nar, music=mus, text=text, mix=mix)
+                    narration=nar, music=mus, text=text, mix=mix, sfx=fx)
 
 
 def load(path: Path) -> FilmSpec:

@@ -51,6 +51,16 @@ class MusicSpec:
 
 
 @dataclass(frozen=True)
+class FxItem:
+    """A sound effect: its leading silence is cut, then SECONDS of it play from START at a fixed GAIN_DB."""
+    file: Path
+    start: float
+    seconds: float
+    gain_db: float = 0.0
+    credit: str = ""  # the attribution line written to <film>.CREDITS.md
+
+
+@dataclass(frozen=True)
 class HostSpec:
     file: Path
     start: float
@@ -73,6 +83,7 @@ class Timeline:
     master_lufs: float = -15.0
     hold_end_s: float = 0.0
     font: str | None = None  # a .ttf/.otf/.ttc that covers the text; default: fonts.find_font()
+    fx: list[FxItem] = field(default_factory=list)  # sound effects; written to the JSON only when there are some
 
     @property
     def duration(self) -> float:
@@ -126,6 +137,7 @@ def from_dict(d: dict, base: Path) -> Timeline:
     kw["voices"] = [_build(VoiceItem, v, f"voices[{i}]", base) for i, v in enumerate(d.get("voices") or [])]
     kw["music"] = _build(MusicSpec, d["music"], "music", base) if d.get("music") else None
     kw["host"] = _build(HostSpec, d["host"], "host", base) if d.get("host") else None
+    kw["fx"] = [_build(FxItem, v, f"fx[{i}]", base) for i, v in enumerate(d.get("fx") or [])]
     tl = Timeline(**kw)
     check(tl)
     return tl
@@ -144,6 +156,9 @@ def check(tl: Timeline) -> None:
         raise errors.usage("host: need 0 <= start < end")
     if tl.hold_end_s < 0:
         raise errors.usage("hold_end_s: must be >= 0")
+    for i, x in enumerate(tl.fx):
+        if not (x.start >= 0 and x.seconds > 0):
+            raise errors.usage(f"fx[{i}]: need start >= 0 and seconds > 0")
     files = [p.file for p in tl.video] + [v.file for v in tl.voices] + \
         ([tl.music.file] if tl.music else []) + ([tl.host.file] if tl.host else [])
     missing = [str(f) for f in files if not Path(f).is_file()]
@@ -169,4 +184,7 @@ def to_dict(tl: Timeline) -> dict:
         if isinstance(x, list):
             return [conv(v) for v in x]
         return x
-    return conv(asdict(tl))
+    d = conv(asdict(tl))
+    if not d["fx"]:  # a timeline without sound effects reads exactly as before
+        del d["fx"]
+    return d

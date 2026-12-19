@@ -2,7 +2,6 @@
 suite: account rotation, the global breaker and watermark removal are not in gvids, so their cases are gone)."""
 import asyncio
 import os
-import copy
 import json
 import time
 from pathlib import Path
@@ -235,6 +234,45 @@ def test_avatar_poll_timeout_keeps_handle_and_fetch_resumes(st, tmp_path, monkey
 
 
 _real_poll = ops._poll
+
+
+def test_fetch_never_overwrites_a_settlement_made_while_it_polled(st, tmp_path, monkeypatch):
+    monkeypatch.setattr(asyncio, "sleep", lambda s: _noop())
+    monkeypatch.setattr(ops, "_poll", _timeout_poll)
+    s = AvatarSession()
+    with pytest.raises(errors.GvidsError):
+        avatar(s, st, tmp_path)
+    a = st.attempts(1)[0]
+
+    async def voided_meanwhile(sess, op, timeout_s, every_s=8):
+        with st.tx() as c:
+            c.execute("UPDATE attempts SET status='void', url=NULL WHERE id=?", (a["id"],))
+        return await _real_poll(sess, op, timeout_s, every_s)
+    monkeypatch.setattr(ops, "_poll", voided_meanwhile)
+    with pytest.raises(errors.GvidsError) as e:
+        asyncio.run(ops.fetch(s, st, a["id"], tmp_path / "late.mp4"))
+    row = st.attempt(a["id"])
+    assert e.value.code == "fetch.settled" and row["status"] == "void" and row["charged"] == 1
+
+
+def test_fetch_hands_over_the_file_but_keeps_a_settlement_made_while_it_downloaded(st, tmp_path, monkeypatch):
+    monkeypatch.setattr(asyncio, "sleep", lambda s: _noop())
+    monkeypatch.setattr(ops, "_poll", _timeout_poll)
+    s = AvatarSession()
+    with pytest.raises(errors.GvidsError):
+        avatar(s, st, tmp_path)
+    a = st.attempts(1)[0]
+    monkeypatch.setattr(ops, "_poll", _real_poll)
+    real_download = s.download
+
+    async def voided_meanwhile(url, dest, check=None):
+        await real_download(url, dest, check=check)
+        with st.tx() as c:
+            c.execute("UPDATE attempts SET status='void', url=NULL WHERE id=?", (a["id"],))
+    monkeypatch.setattr(s, "download", voided_meanwhile)
+    r = asyncio.run(ops.fetch(s, st, a["id"], tmp_path / "late.mp4"))
+    assert r["ok"] and Path(r["file"]).is_file() and "settled by hand" in r["warnings"][0]
+    assert st.attempt(a["id"])["status"] == "void"
 
 
 async def _timeout_poll(sess, op, timeout_s, every_s=8):
@@ -619,6 +657,17 @@ def test_first_poll_failure_is_reported_as_failed_not_pending(st, tmp_path, monk
     a = st.attempt(e.value.detail["attempt"])
     assert e.value.code == "operation.failed" and e.value.charged == "yes" and s.polls == 1
     assert a["status"] == "fetch_pending" and a["url"].startswith("op:")
+    # following the hint as written settles it (no loop back to `jobs fetch`)
+    import shlex
+
+    from click.testing import CliRunner
+
+    from gvids import cli
+    hint = e.value.next_action.split("`")[3].replace("<id>", a["id"])
+    assert "--abandon-paid" in hint
+    r = CliRunner().invoke(cli.main, ["--json", *shlex.split(hint)[1:]])
+    assert r.exit_code == 0, r.output
+    assert st.attempt(a["id"])["status"] == "void"
 
 
 def test_fetch_stopped_by_cooling_still_reports_the_ledgers_charge(st, tmp_path):
@@ -1118,3 +1167,35 @@ def test_prepare_ok_but_quota_reread_refused_still_reports_the_cooling(st, tmp_p
     with pytest.raises(errors.GvidsError) as e:
         asyncio.run(ops.omni_clip(S(profile="default"), st, clip=clip, prompt="x", mode="edit"))
     assert e.value.exit_code == 61 and e.value.detail.get("cooling"), e.value.detail
+
+
+def test_fetch_of_an_expired_temp_url_says_how_to_give_it_up(st, tmp_path, monkeypatch):
+    monkeypatch.setattr(asyncio, "sleep", lambda s: _noop())
+    monkeypatch.setattr(ops, "_poll", _timeout_poll)
+    s = AvatarSession()
+    with pytest.raises(errors.GvidsError):
+        avatar(s, st, tmp_path)
+    a = st.attempts(1)[0]
+    monkeypatch.setattr(ops, "_poll", _real_poll)
+
+    async def expired(url, dest, check=None):
+        raise errors.GvidsError("download.failed", "download HTTP 403", exit_code=9, charged="yes",
+                                next_action="gvids jobs fetch <id>")
+    monkeypatch.setattr(s, "download", expired)
+    with pytest.raises(errors.GvidsError) as e:
+        asyncio.run(ops.fetch(s, st, a["id"], tmp_path / "late.mp4"))
+    assert "--abandon-paid" in e.value.next_action and a["id"] in e.value.next_action
+
+
+def test_a_first_download_failure_names_the_attempt_and_the_way_out(st, tmp_path, monkeypatch):
+    s = AvatarSession()
+
+    async def expired(url, dest, check=None):
+        raise errors.GvidsError("download.failed", "download HTTP 403", exit_code=9, charged="yes",
+                                next_action="gvids jobs fetch <id>")
+    monkeypatch.setattr(s, "download", expired)
+    with pytest.raises(errors.GvidsError) as e:
+        avatar(s, st, tmp_path)
+    aid = e.value.detail["attempt"]
+    assert "<id>" not in e.value.next_action and f"jobs fetch {aid}" in e.value.next_action
+    assert "abandon-paid" in e.value.next_action

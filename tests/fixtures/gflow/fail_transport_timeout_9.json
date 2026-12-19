@@ -1,0 +1,17 @@
+{
+ "status": "fail",
+ "error": {
+  "type": "https://gflow-cli.dev/errors/transport-timeout",
+  "title": "Transport strategy timed out",
+  "detail": "flow.google.com's project page (b5a593cf-e73b-4b12-8e80-cee03d9dc7ee) did not load in time (https://flow.google.com/); This request submitted nothing.",
+  "remediation_hint": "Re-run the command; nothing was created or charged.",
+  "route": "migrated.ensure_editor",
+  "charged": "no",
+  "next_action": "retry",
+  "docs": "gflow docs debugging",
+  "class": "TransportTimeoutError",
+  "exit_code": 9,
+  "exit_code_legacy": 9,
+  "retryable": true
+ }
+}

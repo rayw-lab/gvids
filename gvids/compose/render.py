@@ -88,6 +88,10 @@ class Graph:
                                        next_action='set music.fit to "loop" (or "trim"), or use a music clip '
                                                    "closer to the film's length")
         self.part_audio = [probe(p.file)["has_audio"] for p in tl.video] if tl.video_audio_lufs is not None else []
+        # last, so no earlier input moves; only the effects that start inside the film are opened at all
+        end_ms = int(round(self.T * 1000)) - 50
+        self.fx_played_items = [x for x in tl.fx if int(round(x.start * 1000)) < end_ms]
+        self.fx_in = [self._add(["-i", str(x.file)]) for x in self.fx_played_items]
 
     def _add(self, args: list[str]) -> int:
         self.inputs.append(args)
@@ -168,6 +172,17 @@ class Graph:
             if duck:
                 fc.append("[mus0][nsc]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[mus]")
             mix.append("[mus]")
+        if played := self.fx_played():
+            from ..sfx import TRIM_HEAD
+            for k, (i, x) in enumerate(played):
+                s = min(x.seconds, max(0.05, T - x.start))
+                fo = min(0.15, s / 3)
+                fc.append(f"[{i}:a]{fmt},{TRIM_HEAD},atrim=0:{s},asetpts=PTS-STARTPTS,"
+                          f"afade=t=out:st={s - fo:.3f}:d={fo:.3f},volume={x.gain_db}dB,"
+                          f"adelay={int(round(x.start * 1000))}:all=1,apad=whole_dur={T}[fx{k}]")
+            parts = "".join(f"[fx{k}]" for k in range(len(played)))
+            fc.append(f"{parts}amix=inputs={len(played)}:normalize=0[fx]" if len(played) > 1 else "[fx0]anull[fx]")
+            mix.append("[fx]")
         if not mix:
             fc.append(f"anullsrc=r={SR}:cl=stereo,atrim=0:{T}[aout]")
             return fc
@@ -179,10 +194,14 @@ class Graph:
         fc.append(f"[amix]{master},{fmt}[aout]")
         return fc
 
+    def fx_played(self) -> list[tuple[int, object]]:
+        """(input, item) of the effects that start inside the film: the mix and the credits use this one list."""
+        return list(zip(self.fx_in, self.fx_played_items))
+
     @property
     def has_sound(self) -> bool:
         tl = self.tl
-        return bool(tl.voices or tl.music or (tl.video_audio_lufs is not None and any(self.part_audio)))
+        return bool(tl.voices or tl.music or self.fx_played() or (tl.video_audio_lufs is not None and any(self.part_audio)))
 
 
 def _measure_master(g: Graph, target: float) -> dict | None:
@@ -252,5 +271,20 @@ def render(tl: Timeline, out: Path, *, dry_run: bool = False) -> dict:
             os.replace(part, out)
         finally:
             part.unlink(missing_ok=True)
-    return {"ok": True, "file": str(out), "duration": round(info["duration"], 3), "width": info["width"],
-            "height": info["height"], "fps": info["fps"], "lufs": lufs, "stretch": g.stretch}
+    res = {"ok": True, "file": str(out), "duration": round(info["duration"], 3), "width": info["width"],
+           "height": info["height"], "fps": info["fps"], "lufs": lufs, "stretch": g.stretch}
+    if credits := write_credits([x for _, x in g.fx_played()], out):
+        res["credits"] = str(credits)
+    return res
+
+
+def write_credits(used: list, out: Path) -> Path | None:
+    """<film>.CREDITS.md next to the film: the attribution of every sound effect mixed into it."""
+    lines = list(dict.fromkeys(x.credit.strip() for x in used if x.credit.strip()))
+    f = out.with_name(f"{out.stem}.CREDITS.md")
+    if not lines:
+        f.unlink(missing_ok=True)  # an older credits file would name sounds this render does not have
+        return None
+    f.write_text("# Credits\n\nSound effects (via Openverse, openverse.org):\n\n"
+                 + "".join(f"- {ln}\n" for ln in lines))
+    return f

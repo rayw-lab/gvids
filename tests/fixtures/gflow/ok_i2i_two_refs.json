@@ -1,0 +1,25 @@
+{
+ "status": "ok",
+ "command": "image i2i",
+ "project_id": "b5a593cf-e73b-4b12-8e80-cee03d9dc7ee",
+ "model": "BELUGA_THINKING_MED",
+ "count": 1,
+ "images": [
+  {
+   "media_name": "6b808a83-bae5-43b2-af4f-9cef62169821",
+   "prompt": "Same platform at night with lights on",
+   "model_name_type": null,
+   "aspect_ratio": "IMAGE_ASPECT_RATIO_PORTRAIT",
+   "dimensions": {
+    "width": 1530,
+    "height": 2720
+   },
+   "is_signed_url": false,
+   "local_path": "6b808a83-bae5-43b2-af4f-9cef62169821_1.png"
+  }
+ ],
+ "route": "ui",
+ "visibility": "headed",
+ "retried": false,
+ "ref_count": 2
+}

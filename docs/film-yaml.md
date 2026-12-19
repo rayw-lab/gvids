@@ -30,12 +30,16 @@ Unknown fields and bad values are refused with their path (`segments[1].seconds:
 
 | Field | Default | Meaning |
 |---|---|---|
-| `version` | required | `1`. |
+| `version` | required | `1`, or `2` for a key image made in Google Flow (below). A v1 file runs exactly as before. |
 | `title` | `""` | A name for the film; not drawn (that is `text.title`). |
 | `canvas.orientation` | `portrait` | `portrait` (9:16) or `landscape` (16:9). Every clip must come back at this shape. |
 | `canvas.resolution` | `1080p` | `1080p` or `720p`. |
 | `key_image.prompt` | none | A first frame to generate (1 image from the quota). Segment 1 then uses it as its reference image. |
 | `key_image.file` | none | Your own first frame instead (no image is generated). Relative to the yaml's folder. |
+| `key_image.source` | `vids` | v2 only. `gflow`: make the key image in Google Flow with the free `nano3` model through the [gflow CLI](https://pypi.org/project/gflow-cli/) (0.119.0 or newer), not from the Vids image quota. Needs `prompt`. |
+| `key_image.refs` | none | v2, `gflow` only. One or two local images Flow starts from (image to image). They are sent as JPEGs of at most 1600 px on the long side. |
+| `key_image.profile` | none | v2, `gflow` only. The gflow profile to use; else gflow's own default. With several gflow profiles and no default chosen, gflow stops before sending (exit 2, nothing charged): set this, or run `gflow auth use <name>`. |
+| `key_image.model` | `nano3` | v2, `gflow` only. Only `nano3` (0 credits). |
 | `segments[].prompt` | required | What happens in this stretch. Segment 1 is text (or reference image) to video; every later segment extends the one before, so write them as one continuous move ("Continue the exact same camera move, no cut, ..."). |
 | `segments[].seconds` | required | 3 to 15. Each segment adds this many seconds; a 3 x 10 s chain is a 30 s film. |
 | `hold_end_s` | `0` | Hold the last frame this long (0 to 10 s), for the music to land. |
@@ -52,6 +56,11 @@ Unknown fields and bad values are refused with their path (`segments[1].seconds:
 | `text.labels[]` | none | `text`, `start`, `end`, optional `cx`/`cy` (pixels, centre of the label). Put a label where its object is on screen at that second: check `sheet/seconds.jpg`. |
 | `mix.video_audio_lufs` | `-30` | The clips' own sound; `null` drops it. |
 | `mix.music_lufs` / `voice_lufs` / `master_lufs` | `-26` / `-16` / `-15` | Levels in LUFS (-70..0). The master is normalised to `master_lufs`. |
+| `mix.fx_lufs` | `-30` | v2 only. Where each sound effect sits (LUFS) before its own `gain_db`. |
+| `sfx[].query` | required in `sfx` | v2 only. Words to search [Openverse](https://openverse.org) for (CC0 and CC BY sounds). |
+| `sfx[].at` | required in `sfx` | Start time in the film, seconds. |
+| `sfx[].seconds` | `2` | How long it plays (0.5 to 30); its leading silence is cut first. |
+| `sfx[].gain_db` | `0` | Louder or quieter than `fx_lufs` (-20 to 12). |
 
 ## Files next to the yaml
 
@@ -87,3 +96,44 @@ narration lines, the title and the label texts, and set `narration.at: null`. `f
 narration as the only step left, with an empty budget: the picture, key image and music are reused and
 narration is not metered. `make`, `sheet` (for the new line times) and `compose` as before; the outputs go
 to `film-en.out/`.
+
+## A key image from Google Flow (version 2)
+
+```yaml
+version: 2
+key_image:
+  source: gflow
+  prompt: "..."
+  refs: [sketch.jpg]        # optional, one or two
+```
+
+`film plan` lists the Flow image apart from the Vids budget (`flow.images`: it costs no credits but counts
+toward Flow's daily image allowance). `film make` makes it first, before any Vids browser opens, and records
+it in the lock like any key image; a rerun reuses it. gvids talks to Flow only by running `gflow` (or the
+command in `GVIDS_GFLOW_CMD`) and reading its JSON; `gvids doctor` says whether a usable gflow is installed.
+
+When gflow's outcome is not known (a timeout, an interrupted run, a result it asks you to check), the film
+stops with exit 61 and the same image is not asked for again until you settle it: look in the output folder
+(`<film>.out/flow/`) and in your Flow project, then `gvids jobs resolve ID --ok-file IMAGE` if it was made, or
+`gvids jobs resolve ID --void` if not.
+
+## Sound effects (version 2)
+
+```yaml
+version: 2
+sfx:
+  - {query: whoosh, at: 0.4, seconds: 1.5}
+  - {query: underwater bubbles, at: 3, seconds: 3, gain_db: -3}
+```
+
+`film make` fetches each one from [Openverse](https://openverse.org) before any Vids step: it searches CC0
+and CC BY audio, takes the shortest result at least `seconds` long (or the longest one if none is), downloads
+it once and measures its loudness on the part the film uses. Nothing is spent from the Vids quota.
+`compose` mixes them at a fixed gain, so the master still lands on `master_lufs`, and writes
+`<film>.CREDITS.md` next to the film with the attribution line of every sound it mixed in (CC BY asks for
+one; keep it with the film, for example in the video's description).
+
+Openverse allows 10 searches a day without an account. Every query is cached under `$GVIDS_HOME/sfx/`, so a
+query searched before costs nothing; `gvids sfx search "whoosh" --seconds 1.5` shows what a query would pick.
+A sound that cannot be had (no searches left, nothing found, a failed download) is a warning, not an error:
+the film is made without it, and the next `make` tries again.

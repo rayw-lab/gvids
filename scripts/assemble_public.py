@@ -2,8 +2,8 @@
 
     python scripts/assemble_public.py DEST
 
-DEST must not exist or be empty. Prints the number of files copied; anything a glob matches under a
-cache folder (__pycache__, .pytest_cache) is left out."""
+DEST must not exist or be empty. Prints the number of files copied; the list is expanded by
+check_public_tree.listed_files, the same expansion the guard scans."""
 from __future__ import annotations
 
 import shutil
@@ -11,19 +11,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP = {"__pycache__", ".pytest_cache", ".venv"}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_public_tree import listed_files  # noqa: E402  (one expansion for the copy and the scan)
 
 
 def files() -> list[Path]:
-    out: set[Path] = set()
-    for line in (ROOT / "public-files.txt").read_text().splitlines():
-        g = line.strip()
-        if not g or g.startswith("#"):
-            continue
-        for p in ROOT.glob(g):
-            if p.is_file() and not SKIP & set(p.relative_to(ROOT).parts) and p.suffix != ".pyc":
-                out.add(p)
-    return sorted(out)
+    return listed_files(ROOT / "public-files.txt", ROOT)
 
 
 def main(argv: list[str]) -> int:

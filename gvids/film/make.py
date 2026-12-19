@@ -6,6 +6,8 @@ whose outcome is unknown stops the run (exit 61) until `gvids jobs fetch` / `job
 A clip that comes back the wrong size or length stops the run before anything builds on it."""
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
 import json
 import subprocess
 from pathlib import Path
@@ -75,6 +77,96 @@ async def _admitted_step(sess, store: Store, fn, **kw) -> dict:
         admission.mark_done(store, sess.profile)
 
 
+async def _flow_call(**kw) -> dict:
+    """The bridge in a thread of its own (it waits on a subprocess for minutes, with its own ledger connection).
+    Cancelled (Ctrl-C), it ends that gflow and waits for the bridge to record the outcome as unknown."""
+    from ..bridge import gflow
+    ex = concurrent.futures.ThreadPoolExecutor(1)
+    fut = ex.submit(gflow.image, **kw)
+    try:
+        return await asyncio.wrap_future(fut)
+    except asyncio.CancelledError:
+        gflow.interrupt()
+        try:
+            fut.result(timeout=40)
+        except BaseException:  # noqa: BLE001  (the bridge's own error: the row is settled as unknown)
+            pass
+        raise
+    finally:
+        ex.shutdown(wait=False)
+
+
+async def flow_step(spec: FilmSpec, lock: dict, st: Step, store: Store, log=print) -> dict:
+    """The key image made in Google Flow (nano3), outside any Vids session. The bridge keeps its own ledger
+    row: a finished key image is reused, an unknown outcome stops here (exit 61) until it is settled."""
+    from ..bridge import gflow
+    k = spec.key_image
+    log(f"gvids film: {st.name} (flow_image{', reused' if st.status == 'reusable' else ''})")
+    key = gflow.input_key(k.prompt, list(k.refs), spec.aspect)
+    if prev := gflow.reusable(store, key, first_only=True):  # the test plan used: nothing is sent
+        r = {**gflow._result(prev, True), "sha256": prev.get("sha256")}
+    elif st.status == "reusable":
+        raise errors.usage(f"{st.name}: the finished Flow image `film plan` counted on is gone or changed",
+                           next_action="run `gvids film plan` again: it prices this step now")
+    else:
+        r = await _flow_call(prompt=k.prompt, out=spec.out_dir / "flow", refs=list(k.refs), aspect=spec.aspect,
+                             profile=k.profile)
+    f = Path(r["file"])
+    with Image.open(f) as im:
+        w, h = im.size
+    if (w < h) != (spec.orientation == "portrait"):
+        raise errors.GvidsError("film.spec_mismatch", f"the Flow key image is {w}x{h}, not {spec.orientation}",
+                                exit_code=62, charged="no", detail={"step": st.name, "file": str(f)},
+                                next_action="check key_image in the yaml")
+    rec = _record(st, r, f, width=w, height=h, source="gflow", flow_profile=r.get("profile"))
+    lock[st.name] = rec
+    lock_mod.write(spec.lock_path, lock)
+    return {"step": st.name, "kind": st.kind, "file": str(f), "reused": bool(r.get("reused"))}
+
+
+async def flow_phase(spec: FilmSpec, lock: dict, store: Store, log=print) -> list[dict]:
+    """Every Flow step first, before a Vids browser opens (a Google account is never open in both at once)."""
+    ran = []
+    for st in plan(spec, lock, store).steps:
+        if st.kind == "flow_image" and st.status != "done":
+            ran.append(await flow_step(spec, lock, st, store, log))
+    return ran
+
+
+def sfx_phase(spec: FilmSpec, lock: dict, store: Store, log=print) -> tuple[list[dict], list[str]]:
+    """The film's sound effects from Openverse, before any Vids session. A sound that cannot be had (no
+    searches left, nothing found, a failed download) is a warning: the film goes on without it, and the next
+    make tries again."""
+    from .. import sfx
+    ran, warnings = [], []
+    for st in plan(spec, lock, store).steps:
+        if st.kind != "sfx" or st.status == "done":
+            continue
+        fx = spec.sfx[int(st.name[3:]) - 1]
+        old = lock.get(st.name) or {}
+        f_old = Path(old.get("file") or "")
+        try:
+            if f_old.is_file() and old.get("sha256") and ops.sha256(f_old) != old["sha256"]:
+                f_old.unlink()  # the cached sound changed under the lock: download it again, never credit another
+        except OSError:
+            pass  # unreadable: fetch says so as a warning
+        log(f"gvids film: {st.name} (sfx: {fx.query})")
+        try:
+            r = sfx.fetch(fx.query, fx.seconds)
+        except errors.GvidsError as e:
+            if not e.code.startswith("sfx."):
+                raise
+            warnings.append(f"{st.name} ({fx.query}): {e.message}; the film goes on without it")
+            log(f"gvids film: {warnings[-1]}")
+            continue
+        lock[st.name] = {"input_key": st.input_key, **{k: r[k] for k in (
+            "file", "sha256", "id", "title", "license", "attribution", "url", "lufs", "seconds")}}
+        lock_mod.write(spec.lock_path, lock)
+        ran.append({"step": st.name, "kind": "sfx", "file": r["file"], "cached_search": r["cached_search"],
+                    "cached_download": r.get("cached_download")})
+    return ran, warnings
+
+
 async def make(spec: FilmSpec, lock: dict, sess, store: Store, *, yes: bool, log=print) -> dict:
     p: Plan = plan(spec, lock, store)
     if p.budget and not yes:
@@ -96,6 +188,15 @@ async def make(spec: FilmSpec, lock: dict, sess, store: Store, *, yes: bool, log
                                    "sha256": ops.sha256(spec.key_image.file)})
             continue
         if st.status == "done":
+            continue
+        if st.kind == "flow_image":
+            if sess is not None:  # Flow and Vids are never open at once: the key image changed after flow_phase
+                raise errors.GvidsError("film.flow_changed", "the Flow key image changed while the film was running",
+                                        exit_code=62, charged="no", detail={"step": st.name},
+                                        next_action="run `gvids film make` again: it makes the key image first")
+            ran.append(await flow_step(spec, lock, st, store, log))
+            continue
+        if st.kind == "sfx":  # fetched by sfx_phase before the session; one still missing is left out
             continue
         reuse = None
         if st.status == "reusable":  # priced at zero: hand the ledger's file over, never send

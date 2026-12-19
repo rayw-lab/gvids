@@ -15,6 +15,11 @@ gvids film compose oil-rig/film.yaml       # oil-rig/film.out/film.mp4, -15 LUFS
 `make` writes `film.lock.json` next to the yaml after every step. Change one segment's prompt and `plan`
 marks that segment and every later one stale; the rest is reused, never paid for twice.
 
+`oil-rig-gflow/film.yaml` is the same film with its key image made in Google Flow (`version: 2`,
+`key_image.source: gflow`): the free nano3 model through the gflow CLI, so it spends no Vids image. It also
+adds two sound effects from Openverse (`sfx:`). See
+[film.yaml](../docs/film-yaml.md#a-key-image-from-google-flow-version-2).
+
 `templates/` holds prompt skeletons for two more films (a volcano, a metro station). They are not tested
 against Vids; fill in the prompts and run `plan` first.
 

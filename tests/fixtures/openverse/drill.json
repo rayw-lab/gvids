@@ -1,0 +1,73 @@
+{
+ "result_count": 240,
+ "page_count": 48,
+ "page_size": 5,
+ "page": 1,
+ "results": [
+  {
+   "id": "74f8c877-e146-4eb6-aba0-ccc2064a49ff",
+   "title": "Drill",
+   "creator": "GowlerMusic",
+   "license": "by",
+   "license_version": "4.0",
+   "attribution": "\"Drill\" by GowlerMusic is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+   "url": "https://cdn.freesound.org/previews/262/262265_4900575-hq.mp3",
+   "filetype": "mp3",
+   "duration": 28514,
+   "foreign_landing_url": "https://freesound.org/people/GowlerMusic/sounds/262265",
+   "provider": "freesound"
+  },
+  {
+   "id": "18f2bef5-ca5f-484b-9ae3-a571768d9487",
+   "title": "Elec hand drill drilling metal rough 2.wav",
+   "creator": "AGFX",
+   "license": "by",
+   "license_version": "4.0",
+   "attribution": "\"Elec hand drill drilling metal rough 2.wav\" by AGFX is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+   "url": "https://cdn.freesound.org/previews/42/42937_50975-hq.mp3",
+   "filetype": "mp3",
+   "duration": 8714,
+   "foreign_landing_url": "https://freesound.org/people/AGFX/sounds/42937",
+   "provider": "freesound"
+  },
+  {
+   "id": "08fe81c2-f215-4e6d-96a9-9de4f792effa",
+   "title": "drilling machine multico pro mex v2.wav",
+   "creator": "KeyKrusher",
+   "license": "by",
+   "license_version": "4.0",
+   "attribution": "\"drilling machine multico pro mex v2.wav\" by KeyKrusher is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+   "url": "https://cdn.freesound.org/previews/160/160702_2193194-hq.mp3",
+   "filetype": "mp3",
+   "duration": 57655,
+   "foreign_landing_url": "https://freesound.org/people/KeyKrusher/sounds/160702",
+   "provider": "freesound"
+  },
+  {
+   "id": "aa8ab409-a7e7-4923-b219-920b5c65c673",
+   "title": "Cordless Drill Drilling Wood",
+   "creator": "deleted_user_7146007",
+   "license": "cc0",
+   "license_version": "1.0",
+   "attribution": "\"Cordless Drill Drilling Wood\" by deleted_user_7146007 is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+   "url": "https://cdn.freesound.org/previews/383/383446_7146007-hq.mp3",
+   "filetype": "mp3",
+   "duration": 34466,
+   "foreign_landing_url": "https://freesound.org/people/deleted_user_7146007/sounds/383446",
+   "provider": "freesound"
+  },
+  {
+   "id": "e1797d1b-c30e-4075-8c90-d339e346ea4f",
+   "title": "'To War!' Assault Drill Sergeant Shout",
+   "creator": "qubodup",
+   "license": "cc0",
+   "license_version": "1.0",
+   "attribution": "\"'To War!' Assault Drill Sergeant Shout\" by qubodup is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+   "url": "https://cdn.freesound.org/previews/161/161967_71257-hq.mp3",
+   "filetype": "mp3",
+   "duration": 2190,
+   "foreign_landing_url": "https://freesound.org/people/qubodup/sounds/161967",
+   "provider": "freesound"
+  }
+ ]
+}

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import sqlite3
 import time
 from pathlib import Path
@@ -24,6 +25,8 @@ def reserve(st, key="K", profile="default"):
     return st.reserve(profile=profile, kind="k", feature=1, input_key=key, params={}, doc_id="D", quota_before=1)
 
 
+@pytest.mark.skipif(importlib.util.find_spec("gvids." + "local") is not None,
+                    reason="maintainer checkout keeps its data apart; the published tree (CI) runs this")
 def test_home_default_is_public_dir(monkeypatch):
     monkeypatch.delenv("GVIDS_HOME")
     assert paths.home().name == "gvids"

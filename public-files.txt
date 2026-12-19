@@ -1,5 +1,7 @@
 # Files that go into the public repository (globs, one per line). scripts/assemble_public.py copies
 # exactly these into an empty folder; check_public_tree.py --files-from scans exactly these.
+# Both expand with Path.glob: `*` stays in one folder, `**/*` crosses folders (a bare trailing `**`
+# yields only folders on Python 3.11/3.12, so always write `**/*`).
 LICENSE
 THIRD_PARTY_NOTICES.md
 README.md
@@ -13,12 +15,17 @@ public-files.txt
 .github/workflows/*.yml
 .github/CODEOWNERS
 gvids/*.py
-gvids/**/*.py
-gvids/data/**
+# subpackages are listed one by one: gvids/local/ (maintainer-only code) must never match
+gvids/film/*.py
+gvids/compose/*.py
+gvids/bridge/*.py
+gvids/data/**/*
 scripts/*.py
 scripts/public-allowlist.txt
 tests/*.py
 tests/fixtures/*.py
-skills/**
-docs/**
-examples/**
+tests/fixtures/gflow/*.json
+tests/fixtures/openverse/*.json
+skills/**/*
+docs/**/*
+examples/**/*

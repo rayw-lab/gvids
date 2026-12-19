@@ -8,7 +8,6 @@ No file is exempt by path.
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import re
 import sys
 from pathlib import Path
@@ -73,16 +72,19 @@ def walk(root: Path = ROOT) -> list[Path]:
 
 
 def listed_files(list_file: Path = ROOT / "public-files.txt", root: Path = ROOT) -> list[Path]:
-    """Files named by the public list: one glob per line (`**` crosses folders), `#` starts a comment."""
-    pats = [l.split("#", 1)[0].strip() for l in list_file.read_text().splitlines()]
-    pats = [p for p in pats if p]
-    files = walk(root)
-    out = []
-    for f in files:
-        rel = f.relative_to(root).as_posix()
-        if any(fnmatch.fnmatchcase(rel, p) for p in pats):
-            out.append(f)
-    return out
+    """Files named by the public list, expanded exactly as assemble_public.py copies them: Path.glob per
+    line (`*` stays inside one folder, `**/*` crosses folders), files only, cache folders left out."""
+    out: set[Path] = set()
+    for line in list_file.read_text().splitlines():
+        g = line.split("#", 1)[0].strip()
+        if not g:
+            continue
+        for f in root.glob(g):
+            rel = f.relative_to(root)
+            if f.is_file() and not any(part in SKIP_DIRS or part.endswith(".egg-info") for part in rel.parts) \
+                    and f.suffix != ".pyc":
+                out.add(f)
+    return sorted(out)
 
 
 def main(argv: list[str] | None = None) -> int:

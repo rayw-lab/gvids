@@ -1,6 +1,6 @@
 [project]
 name = "gvids-cli"
-version = "0.1.1"
+version = "0.2.0"
 description = "Make short explainer films with Google Vids from the terminal or your coding agent: budget first, never charged twice, resumable."
 readme = "README.md"
 license = "MIT"
@@ -37,8 +37,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["gvids"]
 artifacts = ["gvids/data/**"]
+exclude = ["gvids/local"]
 
 [tool.hatch.build.targets.sdist]
+exclude = ["gvids/local", "tests/local"]
 include = ["gvids", "tests", "scripts", "examples", "skills", "docs", "README.md", "README.zh-CN.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "LICENSE",
            "THIRD_PARTY_NOTICES.md", "public-files.txt", "pyproject.toml"]
 

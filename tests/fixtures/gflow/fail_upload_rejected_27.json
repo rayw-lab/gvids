@@ -1,0 +1,17 @@
+{
+ "status": "fail",
+ "error": {
+  "type": "https://gflow-cli.dev/errors/media-upload-rejected",
+  "title": "Flow rejected a media upload",
+  "detail": "migrated host: no maseQ reply within 60s of choosing the file — the request left the page and Flow did not answer in time (upload=\"f2afb98d-168b-4c38-88d8-c29135acdfca_1-3208b772.png\")",
+  "remediation_hint": "The request left the page and Flow did not answer in time — an intermittent fault on this host (#719), not your file: check the project for the upload named in this error. If it is there, it is not in the local catalog, so re-running is the simple path: it uploads the file again, and the earlier copy can be removed in Flow. If it is absent, re-run. Nothing was spent. The same file usually succeeds. Re-encoding the image does NOT help; three different files were ruled out in #719.",
+  "route": "batchexecute:maseQ",
+  "charged": "no",
+  "next_action": "reconcile",
+  "docs": "gflow docs errors",
+  "class": "MediaUploadRejectedError",
+  "exit_code": 27,
+  "exit_code_legacy": 27,
+  "retryable": false
+ }
+}
